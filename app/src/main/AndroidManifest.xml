@@ -57,6 +57,15 @@
             android:exported="true"
             android:theme="@android:style/Theme.Material.Light.NoActionBar" />
 
+        <!-- Foreground click trampoline: forwards RedNote's original PendingIntent with
+             foreground BAL exemption and falls back to launching RedNote's public launcher. -->
+        <activity
+            android:name=".NotificationClickTrampolineActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+
         <service
             android:name=".RedNoteListenerService"
             android:exported="true"

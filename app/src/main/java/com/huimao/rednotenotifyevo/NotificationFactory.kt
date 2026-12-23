@@ -195,6 +195,30 @@ object NotificationFactory {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
+    private fun clickTrampolinePendingIntent(context: Context, conv: Conversation): PendingIntent {
+        val original = requireNotNull(conv.contentIntent) { "original RedNote contentIntent is required" }
+        val intent = Intent(context, NotificationClickTrampolineActivity::class.java).apply {
+            action = Intent.ACTION_VIEW
+            data = Uri.Builder().scheme("rne-click")
+                .authority(context.packageName)
+                .appendPath(conv.sourceUserId.toString())
+                .appendPath(conv.nid.toString())
+                .appendPath(conv.routeToken)
+                .build()
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            putExtra(NotificationClickTrampolineActivity.EXTRA_NID, conv.nid)
+            putExtra(NotificationClickTrampolineActivity.EXTRA_SOURCE_USER_ID, conv.sourceUserId)
+            putExtra(NotificationClickTrampolineActivity.EXTRA_ROUTE_TOKEN, conv.routeToken)
+            putExtra(NotificationClickTrampolineActivity.EXTRA_FALLBACK_CONTENT_INTENT, original)
+        }
+        return PendingIntent.getActivity(
+            context,
+            conv.nid,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
     fun buildConversationNotification(
         context: Context,
         conv: Conversation,
@@ -244,7 +268,7 @@ object NotificationFactory {
             .setSubText(subText)
             .setShowWhen(true)
             .setWhen(conv.messages.lastOrNull()?.timestamp ?: System.currentTimeMillis())
-            .setContentIntent(requireNotNull(conv.contentIntent) { "original RedNote contentIntent is required" })
+            .setContentIntent(clickTrampolinePendingIntent(context, conv))
             .setDeleteIntent(deletePendingIntent(context, conv))
             .setAutoCancel(true)
             .setGroup(GROUP_UNIFIED)

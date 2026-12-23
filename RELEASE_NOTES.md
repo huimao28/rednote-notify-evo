@@ -1,3 +1,12 @@
+# v1.0.3
+
+## 修复点击进化通知无法直接拉起小红书
+
+- 新增前台点击中转页（`NotificationClickTrampolineActivity`）：解决小红书原通知使用广播型 `PendingIntent` 在 Android 14+ 因后台启动限制（BAL）只能写入跳转目标、无法直接把小红书拉到前台的问题。
+- 点击进化通知后先以 `MODE_BACKGROUND_ACTIVITY_START_ALLOWED` 触发小红书原入口；若 350ms 内小红书未自动来到前台，则由前台页自动拉起小红书主入口，直接进入对应会话/页面。
+
+---
+
 # v1.0.2
 
 ## 修复通知丢失与增强诊断
