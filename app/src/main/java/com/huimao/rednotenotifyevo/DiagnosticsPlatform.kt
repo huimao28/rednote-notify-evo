@@ -172,12 +172,12 @@ object DiagnosticsPlatform {
     fun report(context: Context): String =
         DiagnosticReportBuilder.build(snapshot(context), InMemoryDiagnostics.snapshot())
 
-    fun shareReport(context: Context): Result<Unit> = runCatching {
+    fun prepareReportShareIntent(context: Context, reportText: String): Result<Intent> = runCatching {
         val dir = File(context.cacheDir, "diagnostics").apply { mkdirs() }
         require(dir.canonicalPath.startsWith(context.cacheDir.canonicalPath + File.separator))
         val file = File(dir, "rne-diagnostics.md")
         require(file.canonicalFile.parentFile == dir.canonicalFile)
-        file.writeText(report(context), Charsets.UTF_8)
+        file.writeText(reportText, Charsets.UTF_8)
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.diagnostics", file)
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = "text/markdown"
@@ -185,8 +185,13 @@ object DiagnosticsPlatform {
             clipData = android.content.ClipData.newUri(context.contentResolver, "脱敏诊断报告", uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        context.startActivity(Intent.createChooser(intent, "分享脱敏诊断报告"))
+        Intent.createChooser(intent, "分享脱敏诊断报告")
     }
+
+    fun shareReport(context: Context): Result<Unit> =
+        prepareReportShareIntent(context, report(context)).mapCatching { chooser ->
+            context.startActivity(chooser)
+        }
 
     fun standardSettingsIntent(action: String, context: Context): Intent = Intent(action).apply {
         when (action) {

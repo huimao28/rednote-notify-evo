@@ -1,3 +1,12 @@
+# v1.0.5
+
+## 修复底部导航栏偶发隐藏与诊断报告主线程闪退
+
+- **修复打开 App 偶发不显示底部三 Tab**：首页（`HomeRoute`）与设置页（`SettingsRouteKey`）始终使用 `defaultSuiteType` 固定显示底部导航栏；仅 AI 助手页（`AiRoute`）依据实时 `WindowInsets.ime.getBottom(density) > 0` 在键盘弹出时隐藏底栏，避免切回应用时残留 IME insets 导致底栏消失。
+- **修复诊断中心预览/分享/复制报告闪退**：将 `DiagnosticsPlatform.report()` 与文件写入/FileProvider 组装拆分并移至 `Dispatchers.IO` 后台执行，彻底消除主线程访问 Room 数据库导致的 `IllegalStateException` 崩溃；同时为「脱敏报告预览」弹窗补充垂直滚动支持。
+
+---
+
 # v1.0.4
 
 ## 增强小红书通知头像提取

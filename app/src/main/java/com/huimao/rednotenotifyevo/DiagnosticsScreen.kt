@@ -30,6 +30,8 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -52,6 +54,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -74,6 +77,7 @@ import java.util.Date
 import java.util.concurrent.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
@@ -89,11 +93,12 @@ fun DiagnosticsRoute(onBack: () -> Unit) {
         connectionMonitor.start(lifecycleOwner)
         onDispose(connectionMonitor::stop)
     }
+    val scope = rememberCoroutineScope()
     var requestId by rememberSaveable { mutableIntStateOf(0) }
     var phase by remember { mutableStateOf<DiagnosticRunState>(DiagnosticRunState.Running(System.currentTimeMillis())) }
     var snapshot by remember { mutableStateOf<DiagnosticSnapshot?>(null) }
     var events by remember { mutableStateOf(emptyList<DiagnosticEvent>()) }
-    var previewReport by rememberSaveable { mutableStateOf(false) }
+    var previewReportText by remember { mutableStateOf<String?>(null) }
 
     fun refresh() {
         if (phase is DiagnosticRunState.Running) return
@@ -155,15 +160,47 @@ fun DiagnosticsRoute(onBack: () -> Unit) {
             toast(context, if (count >= 0) "已修复 $count 个当前会话身份；未删除任何渠道" else "修复失败，请稍后重试")
             refresh()
         },
-        onPreview = { previewReport = true },
-        onShare = { DiagnosticsPlatform.shareReport(context).onFailure { toast(context, "报告导出失败") } },
+        onPreview = {
+            scope.launch {
+                val report = withContext(Dispatchers.IO) {
+                    runCatching { DiagnosticsPlatform.report(appContext) }
+                }.getOrElse {
+                    toast(context, "报告生成失败")
+                    return@launch
+                }
+                previewReportText = report
+            }
+        },
+        onShare = {
+            scope.launch {
+                val chooser = withContext(Dispatchers.IO) {
+                    runCatching { DiagnosticsPlatform.report(appContext) }
+                        .mapCatching { text -> DiagnosticsPlatform.prepareReportShareIntent(appContext, text).getOrThrow() }
+                }
+                chooser.onSuccess { intent ->
+                    runCatching { context.startActivity(intent) }
+                        .onFailure { toast(context, "报告导出失败") }
+                }.onFailure {
+                    toast(context, "报告导出失败")
+                }
+            }
+        },
         onCopy = {
-            val report = DiagnosticsPlatform.report(context)
-            context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("RNE 脱敏诊断摘要", report))
-            toast(context, "脱敏报告已复制到剪贴板；其他应用可能读取剪贴板")
+            scope.launch {
+                val report = withContext(Dispatchers.IO) {
+                    runCatching { DiagnosticsPlatform.report(appContext) }
+                }.getOrElse {
+                    toast(context, "报告生成失败")
+                    return@launch
+                }
+                context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("RNE 脱敏诊断摘要", report))
+                toast(context, "脱敏报告已复制到剪贴板；其他应用可能读取剪贴板")
+            }
         },
     )
-    if (previewReport) ReportPreviewDialog(DiagnosticsPlatform.report(context), onDismiss = { previewReport = false })
+    previewReportText?.let { report ->
+        ReportPreviewDialog(report, onDismiss = { previewReportText = null })
+    }
 }
 
 private fun toast(context: Context, text: String) = Toast.makeText(context, text, Toast.LENGTH_LONG).show()
@@ -363,7 +400,11 @@ private fun detectionSummary(state: DiagnosticRunState, snapshot: DiagnosticSnap
 @Composable private fun ReportPreviewDialog(report: String, onDismiss: () -> Unit) = AlertDialog(
     onDismissRequest = onDismiss,
     title = { Text("脱敏报告预览") },
-    text = { Text(report, style = MaterialTheme.typography.bodySmall) },
+    text = {
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            Text(report, style = MaterialTheme.typography.bodySmall)
+        }
+    },
     confirmButton = { TextButton(onDismiss) { Text("关闭") } },
 )
 
