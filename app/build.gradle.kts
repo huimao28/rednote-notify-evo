@@ -25,15 +25,15 @@ val releaseKeystoreType: String? = releaseKeystoreFile?.takeIf { it.exists() }?.
 }
 
 android {
-    namespace = "com.huimao.rednotenotifyevo"
+    namespace = "com.huimaotech.rednotenotifyevo"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.huimao.rednotenotifyevo"
+        applicationId = "com.huimaotech.rednotenotifyevo"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "1.0.5"
+        versionCode = 7
+        versionName = "1.0.6"
     }
 
     signingConfigs {

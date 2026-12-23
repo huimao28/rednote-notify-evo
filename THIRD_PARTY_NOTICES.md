@@ -1,6 +1,6 @@
 # Third-Party Notices
 
-RedNote Notify Evolution (`com.huimao.rednotenotifyevo`) is licensed under
+RedNote Notify Evolution (`com.huimaotech.rednotenotifyevo`) is licensed under
 `GPL-3.0-only`. It depends on the following open-source libraries (compatible
 with GPL-3.0-only under their respective licenses):
 

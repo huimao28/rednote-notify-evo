@@ -5,7 +5,7 @@
 -renamesourcefileattribute SourceFile
 
 # Enums persisted by name or saved via Serializable (rememberSaveable) across upgrades.
--keep enum com.huimao.rednotenotifyevo.** {
+-keep enum com.huimaotech.rednotenotifyevo.** {
     public static **[] values();
     public static ** valueOf(java.lang.String);
     <fields>;

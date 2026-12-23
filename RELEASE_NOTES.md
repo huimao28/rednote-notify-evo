@@ -1,3 +1,12 @@
+# v1.0.6
+
+## 应用包名变更
+
+- 应用包名（`applicationId` / `namespace`）统一迁移为 `com.huimaotech.rednotenotifyevo`。
+- **升级提示**：因包名变更，本版本会作为新应用安装，请先卸载旧包名版本（`com.huimao.rednotenotifyevo`），并重新授予「通知使用权」与「发送通知」权限。
+
+---
+
 # v1.0.5
 
 ## 修复底部导航栏偶发隐藏与诊断报告主线程闪退
