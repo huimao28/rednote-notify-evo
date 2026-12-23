@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">小红书通知进化</string>
+    <string name="service_name">小红书通知监听</string>
+    <string name="channel_direct">私信消息</string>
+    <string name="channel_direct_desc">小红书私信单聊消息的进化版 MessagingStyle 通知</string>
+    <string name="channel_group">群聊消息</string>
+    <string name="channel_group_desc">小红书群聊消息的进化版 MessagingStyle 通知</string>
+    <string name="channel_interaction">评论与互动</string>
+    <string name="channel_interaction_desc">评论回复、@我、赞和收藏、新增关注等互动通知</string>
+    <string name="channel_push">推荐与营销推送</string>
+    <string name="channel_push_desc">官方推荐、直播与活动营销推送（默认忽略，开启后归入此低优先级渠道）</string>
+
+    <string name="notify_interaction_comment_title">评论和@</string>
+    <string name="notify_interaction_like_title">赞和收藏</string>
+    <string name="notify_interaction_follow_title">新增关注</string>
+    <string name="notify_push_title">小红书推荐</string>
+
+    <string name="action_reply">回复</string>
+    <string name="action_mark_read">标为已读</string>
+    <string name="self_display_name">我</string>
+
+    <string name="settings_other_title">其他</string>
+    <string name="settings_about_summary">版本、项目地址、许可状态与致谢</string>
+    <string name="about_title">关于</string>
+    <string name="about_back">返回</string>
+    <string name="about_version">版本 %1$s</string>
+    <string name="about_description">免 ROOT 独立版小红书（RedNote）通知增强工具，将小红书私信与群聊通知转换为现代 MessagingStyle 会话，评论/@/赞藏/关注归入独立互动渠道，推荐与营销推送默认忽略，并支持头像缓存与圆形头像、统一折叠、本地加密记录、多 Provider AI 助手以及 Android Auto 会话展示。可选兼容动作仅满足车机展示：模拟回复不会发送到小红书，模拟已读只清理 RNE 本地状态。</string>
+    <string name="action_reply_simulated">回复（仅本地模拟）</string>
+    <string name="action_mark_read_simulated">已读（仅清除 RNE）</string>
+    <string name="about_project_title">项目地址</string>
+    <string name="about_project_url">https://github.com/huimao28/rednote-notify-evo</string>
+    <string name="about_project_summary">在浏览器中查看项目仓库</string>
+    <string name="about_github_title">GitHub</string>
+    <string name="about_github_host">github.com</string>
+    <string name="about_website_title">官方网站</string>
+    <string name="about_website_url">https://huimaotech.com/</string>
+    <string name="about_website_host">huimaotech.com</string>
+    <string name="about_sponsor_title">Sponsor</string>
+    <string name="about_sponsor_url">https://huimaotech.com/sponsor/</string>
+    <string name="about_sponsor_summary">支持持续开发 · huimaotech.com</string>
+    <string name="settings_developer_section_title">开发者与支持</string>
+    <string name="about_license_title">开源许可</string>
+    <string name="about_license_summary">GNU GPL v3.0 only（GPL-3.0-only）。点击查看完整许可文本；对应源码与第三方声明可从上方项目地址获取。</string>
+    <string name="about_license_url">https://github.com/huimao28/rednote-notify-evo/blob/main/LICENSE</string>
+    <string name="about_acknowledgements_title">致谢</string>
+    <string name="about_acknowledgement_nevolution">感谢 Oasis Feng 开发 Nevolution（“女娲石·通知进化”），以及由此推动的通知进化理念与生态。</string>
+    <string name="about_acknowledgement_wne">本项目基于 WeChat Notify Evolution（微信通知进化，GPL-3.0-only）的独立通知进化底座演进而来，感谢所有测试、反馈与兼容验证的社区贡献者。</string>
+    <string name="about_acknowledgement_fahrmony">感谢 Fahrmony 开源项目用于 Android Auto 通知兼容行为研究；RNE 基于 Android 公开 API 独立实现，未复制其代码或素材。</string>
+    <string name="about_acknowledgement_disclaimer">以上致谢仅说明灵感、参考与社区帮助，不代表相关作者或贡献者对本项目背书；本项目与小红书（行吟信息科技）无隶属、授权或背书关系。</string>
+    <string name="about_open_link_failed">未找到可打开此链接的应用</string>
+</resources>

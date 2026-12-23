@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Original chat-bubble + bookmark-note emblem -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M34,30h40c5.52,0 10,4.48 10,10v24c0,5.52 -4.48,10 -10,10H52l-12,9v-9h-6c-5.52,0 -10,-4.48 -10,-10V40c0,-5.52 4.48,-10 10,-10z" />
+    <!-- Subtle inner note lines & spark accent in crimson -->
+    <path
+        android:fillColor="#FF2442"
+        android:pathData="M36,44h26c1.66,0 3,1.34 3,3s-1.34,3 -3,3H36c-1.66,0 -3,-1.34 -3,-3s1.34,-3 3,-3z" />
+    <path
+        android:fillColor="#FF2442"
+        android:pathData="M36,55h18c1.66,0 3,1.34 3,3s-1.34,3 -3,3H36c-1.66,0 -3,-1.34 -3,-3s1.34,-3 3,-3z" />
+    <path
+        android:fillColor="#FF2442"
+        android:pathData="M71,52l2,4.5 4.5,2 -4.5,2 -2,4.5 -2,-4.5 -4.5,-2 4.5,-2z" />
+</vector>

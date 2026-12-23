@@ -1,0 +1,61 @@
+name: Release
+
+# Publishing contract: push an annotated v* tag after branch CI succeeds.
+# This workflow builds with the repository's release-signing secrets and attaches
+# the exact signed APK below to the matching non-draft GitHub Release.
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          java-version: "17"
+          distribution: "temurin"
+      # No gradle-wrapper.jar in this repo: use the Gradle distribution directly.
+      - uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: "8.11.1"
+      - name: Decode release keystore
+        run: printf '%s' "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > /tmp/release.jks
+      - name: Build release APK
+        env:
+          KEYSTORE_FILE: /tmp/release.jks
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: gradle assembleRelease --stacktrace
+      - name: Extract release notes for current tag
+        env:
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+
+          tag = os.environ["TAG_NAME"]
+          text = Path("RELEASE_NOTES.md").read_text(encoding="utf-8")
+          sections = text.split("\n---\n")
+          picked = next(
+              (s.strip() for s in sections if s.lstrip().startswith(f"# {tag}")),
+              sections[0].strip(),
+          )
+          Path("/tmp/release-body.md").write_text(picked + "\n", encoding="utf-8")
+          PY
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: 小红书通知进化 ${{ github.ref_name }}
+          body_path: /tmp/release-body.md
+          draft: false
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          make_latest: ${{ contains(github.ref_name, '-') && 'false' || 'true' }}
+          files: app/build/outputs/apk/release/app-release.apk
+          fail_on_unmatched_files: true
