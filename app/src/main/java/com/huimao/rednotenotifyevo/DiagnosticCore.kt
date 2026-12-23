@@ -15,6 +15,8 @@ enum class DiagnosticStage(val wireName: String) {
     SKIPPED_HIDDEN("skippedHidden"),
     SKIPPED_DISABLED("skippedDisabled"),
     SKIPPED_PUSH("skippedPush"),
+    MISSING_POST_PERMISSION("missingPostPermission"),
+    POST_FAILED("postFailed"),
     CANCEL_FAILED("cancelFailed"),
     EVOLVED("evolvedPosted"),
     AUTO_LEARN_STARTED("autoLearnStarted"),
@@ -38,6 +40,8 @@ enum class DiagnosticStage(val wireName: String) {
         SKIPPED_HIDDEN -> "小红书已隐藏消息详情，保留原通知"
         SKIPPED_DISABLED -> "对应类型（群聊/互动）开关已关闭，保留原通知"
         SKIPPED_PUSH -> "检测为推荐或营销推送，已按默认设置忽略"
+        MISSING_POST_PERMISSION -> "未授予发送通知权限或系统已关闭本应用通知，已保留小红书原通知"
+        POST_FAILED -> "发布进化通知失败，已保留小红书原通知"
         CANCEL_FAILED -> "取消小红书原通知失败，已继续发布进化通知"
         EVOLVED -> "进化版通知已发布"
         AUTO_LEARN_STARTED -> "已开始自动学习（可能短暂打开小红书）"

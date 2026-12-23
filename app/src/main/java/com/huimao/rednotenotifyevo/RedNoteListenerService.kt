@@ -145,12 +145,34 @@ class RedNoteListenerService : NotificationListenerService() {
         InMemoryDiagnostics.record(CurrentUserScope.id(), DiagnosticStage.LISTENER_DISCONNECTED)
     }
 
+    private fun canPostNotifications(): Boolean {
+        val nm = notificationManager(this) ?: return false
+        if (!nm.areNotificationsEnabled()) return false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = androidx.core.content.ContextCompat.checkSelfPermission(
+                this,
+                android.Manifest.permission.POST_NOTIFICATIONS,
+            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            if (!granted) return false
+        }
+        return true
+    }
+
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         if (sbn == null || !RedNoteSourceApp.matchesPackage(sbn.packageName)) return
-        if (!Prefs.isEnabled(this)) return
+        InMemoryDiagnostics.record(sbn.userId, DiagnosticStage.RECEIVED)
+        if (!Prefs.isEnabled(this)) {
+            InMemoryDiagnostics.record(sbn.userId, DiagnosticStage.SKIPPED_DISABLED)
+            return
+        }
 
         val sourceUserId = sourceUserForProcessing(sbn) ?: return
         val notification = sbn.notification ?: return
+
+        if (!canPostNotifications()) {
+            InMemoryDiagnostics.record(sourceUserId, DiagnosticStage.MISSING_POST_PERMISSION)
+            return
+        }
 
         // Skip ongoing, foreground-service, group-summary, and progress notifications (uploads, playback, etc.)
         if ((notification.flags and Notification.FLAG_ONGOING_EVENT) != 0 ||
@@ -185,6 +207,9 @@ class RedNoteListenerService : NotificationListenerService() {
         val text = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()
             ?.takeIf { it.isNotBlank() }
             ?: extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()
+                ?.takeIf { it.isNotBlank() }
+            ?: extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)
+                ?.lastOrNull()?.toString()
         val ticker = notification.tickerText?.toString()
         val isGroupHint = extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION, false)
         val convTitleHint = extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)?.toString()
@@ -197,7 +222,13 @@ class RedNoteListenerService : NotificationListenerService() {
             sourceChannelId = sourceChannelId,
             isGroupConversationHint = isGroupHint,
             conversationTitleHint = convTitleHint,
-        ) ?: run {
+        )
+        lastNotificationSchema =
+            "ch=${sourceChannelId ?: "null"} flags=0x${Integer.toHexString(notification.flags)} " +
+                "cat=${category ?: "null"} hasTitle=${!title.isNullOrBlank()} hasText=${!text.isNullOrBlank()} " +
+                "parsed=${parsed?.javaClass?.simpleName ?: "null"}"
+
+        if (parsed == null) {
             InMemoryDiagnostics.record(sourceUserId, DiagnosticStage.PARSE_SKIPPED)
             return
         }
@@ -232,13 +263,23 @@ class RedNoteListenerService : NotificationListenerService() {
         val postTime = sbn.postTime.takeIf { it > 0L } ?: System.currentTimeMillis()
         val conv = applyParsed(sbn, notification, parsed, sourceUserId, postTime) ?: return
 
+        // Post evolved notification FIRST so a failure never swallows the original RedNote notification.
+        val posted = try {
+            repostConversation(this, conv, silent = false)
+        } catch (t: Throwable) {
+            Log.e(TAG, "Failed to post evolved notification: ${t.javaClass.simpleName}", t)
+            lastNotificationSchema += " postErr=${t.javaClass.simpleName}"
+            InMemoryDiagnostics.record(sourceUserId, DiagnosticStage.POST_FAILED)
+            false
+        }
+        if (!posted) return
+
         try {
             replaceOriginal(sbn)
         } catch (_: RuntimeException) {
             InMemoryDiagnostics.record(sourceUserId, DiagnosticStage.CANCEL_FAILED)
         }
 
-        repostConversation(this, conv, silent = false)
         HistoryRecorder.recordEvolved(this, conv)
         InMemoryDiagnostics.record(sourceUserId, DiagnosticStage.EVOLVED)
 
@@ -372,12 +413,24 @@ class RedNoteListenerService : NotificationListenerService() {
         return conv
     }
 
-    override fun onNotificationRemoved(sbn: StatusBarNotification?) {
+    override fun onNotificationRemoved(
+        sbn: StatusBarNotification?,
+        rankingMap: RankingMap?,
+        reason: Int,
+    ) {
         if (sbn == null || !RedNoteSourceApp.matchesPackage(sbn.packageName)) return
         val marker = Triple(sbn.userId, sbn.key, sbn.postTime)
-        if (ownRemovals.remove(marker)) return
+        val removedOwn = ownRemovals.remove(marker)
+        // Never wipe our own evolved notification when the original was cancelled by a listener.
+        if (removedOwn || reason == REASON_LISTENER_CANCEL || reason == REASON_LISTENER_CANCEL_ALL) {
+            return
+        }
         val sourceUserId = sourceUserForProcessing(sbn) ?: return
-        val matching = ConversationStore.findByNotificationKey(sbn.key, sourceUserId)
+        val matching = if (reason == REASON_APP_CANCEL_ALL) {
+            ConversationStore.allForUser(sourceUserId)
+        } else {
+            ConversationStore.findByNotificationKey(sbn.key, sourceUserId)
+        }
         for (conv in matching) {
             ConversationStore.remove(conv.nid, conv.sourceUserId)
             cancelEvolved(this, conv.nid, conv.sourceUserId)
@@ -387,15 +440,17 @@ class RedNoteListenerService : NotificationListenerService() {
     companion object {
         private const val TAG = "RNE.Listener"
         private val listenerConnected = AtomicBoolean(false)
+        @Volatile var lastNotificationSchema: String = "尚未收到小红书通知"
+            private set
 
         fun isListenerConnected(): Boolean = listenerConnected.get()
 
         private fun notificationManager(context: Context): NotificationManager? =
             context.getSystemService(NotificationManager::class.java)
 
-        fun repostConversation(context: Context, conv: Conversation, silent: Boolean) {
-            if (!CurrentUserScope.accepts(conv)) return
-            val nm = notificationManager(context) ?: return
+        fun repostConversation(context: Context, conv: Conversation, silent: Boolean): Boolean {
+            if (!CurrentUserScope.accepts(conv)) return false
+            val nm = notificationManager(context) ?: return false
             if (conv.type == ConversationType.DIRECT || conv.type == ConversationType.GROUP) {
                 ConversationShortcuts.publish(context, conv)
             }
@@ -404,6 +459,7 @@ class RedNoteListenerService : NotificationListenerService() {
                 NotificationFactory.buildConversationNotification(context, conv, silent),
             )
             refreshSummaries(context)
+            return true
         }
 
         fun cancelEvolved(context: Context, nid: Int, sourceUserId: Int) {
