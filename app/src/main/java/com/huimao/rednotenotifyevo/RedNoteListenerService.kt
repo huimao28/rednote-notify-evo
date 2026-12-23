@@ -377,9 +377,11 @@ class RedNoteListenerService : NotificationListenerService() {
 
         captureBridgeActions(notification, conv)
 
-        // Avatar caching & circularization
+        // Avatar extraction (largeIcon / extras / Person / RemoteViews), caching & circularization
         val circular = Prefs.isCircularAvatarEnabled(this)
-        val incomingIcon = notification.getLargeIcon()
+        val avatarResult = RedNoteAvatarExtractor.extract(this, notification)
+        val incomingIcon = avatarResult.icon
+        lastNotificationSchema += " avatar=${avatarResult.source}"
         if (incomingIcon != null) {
             conv.updateLargeIcon(this, incomingIcon, circular)
             val cacheScope = when (convType) {

@@ -1,3 +1,12 @@
+# v1.0.4
+
+## 增强小红书通知头像提取
+
+- 新增多源头像提取器（`RedNoteAvatarExtractor`）：除标准 `getLargeIcon()` 外，按优先级自动兼容提取 `EXTRA_LARGE_ICON` / `EXTRA_LARGE_ICON_BIG` 位图、`MessagingStyle` / `EXTRA_PEOPLE_LIST` 中的 `Person` 头像，以及小红书自定义布局（`RemoteViews`）中的头像位图。
+- 诊断中心的「最近小红书通知结构（脱敏）」新增 `avatar=` 字段，便于确认实际命中的头像来源。
+
+---
+
 # v1.0.3
 
 ## 修复点击进化通知无法直接拉起小红书
