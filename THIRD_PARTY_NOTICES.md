@@ -18,5 +18,7 @@ with GPL-3.0-only under their respective licenses):
 - **Fahrmony** (`nexen33/Fahrmony`, CC BY-NC 4.0) — studied for Android Auto
   notification compatibility behavior; no source code or assets were copied.
 
-All launcher and notification status icons shipped in this repository are
-original vector artwork licensed under `GPL-3.0-only`.
+The RedNote (小红书) launcher and status-bar icon assets bundled for compatibility
+recognition are not licensed under GPL; all trademark and copyright rights belong
+to Xingin Information Technology (Shanghai) Co., Ltd. All project source code and
+other original resources remain licensed under `GPL-3.0-only`.
