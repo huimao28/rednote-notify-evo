@@ -1,20 +1,20 @@
 {
-  "tag_name": "v1.0.9",
-  "name": "小红书通知进化 v1.0.9",
-  "body": "# v1.0.9\n\n## 新增 Material 3 检查更新与匿名使用统计\n\n- **应用内检查更新与更新弹窗**：\n  - 关于页新增「应用更新」卡片组，支持手动检查更新、切换更新通道（正式版 / 预发布版 / 全部版本）、切换更新源（自动 / GitHub 直连 / 国内镜像）及开关启动时自动检查更新。\n  - 优先读取 `update-manifests` 静态更新清单（规避 GitHub API 匿名限流），自动模式下直连超时或失败自动切国内镜像，必要时回退至 GitHub Releases API；检测到新版本时弹出 Material 3 更新弹窗，支持应用内显示进度下载并调起系统安装器。\n  - Release 工作流发版后自动更新 `official.json` / `beta.json` 静态更新清单。\n- **匿名使用统计与隐私开关**：\n  - 在「设置 → 隐私与本地记录」新增「匿名使用统计」开关（关闭后完全不上报）及白名单字段说明。\n  - 仅通过独立中转接口上报本地随机 UUID 及白名单基础字段（`app_id`、`app_version`、`android_version`、`device_brand`、`feature`、`engagement_time_msec`、`session_id`），通知处理事件按 6 小时节流；绝不收集任何通知标题/正文、联系人、账号、设备标识、IP 或 UA。\n",
-  "html_url": "https://github.com/huimao28/rednote-notify-evo/releases/tag/v1.0.9",
+  "tag_name": "v1.0.10",
+  "name": "小红书通知进化 v1.0.10",
+  "body": "# v1.0.10\n\n## 修复收到消息偶发自动跳进小红书对话\n\n- **补齐系统 Shortcut 持久化路由恢复**：在发布与判断直达路由前自动从系统 `ShortcutManager` 恢复已学习会话（兼容旧版已发布的直达 Shortcut），解决进程重启、覆盖更新或划掉通知后再来消息时直达路由丢失、被覆盖回跳板并重新触发自动学习的问题。\n- **自动学习失败不再反复重试**：对已实际发出原通知回调请求的会话增加进程级去重；遇到超时、回调无可用直达入口或发送失败时，本进程内停止自动重试（即使通知被划掉重建），彻底避免反复自动跳进小红书对话；仍可在「气泡聊天与学习」中手动学习或清除后重学。\n",
+  "html_url": "https://github.com/huimao28/rednote-notify-evo/releases/tag/v1.0.10",
   "prerelease": false,
-  "created_at": "2026-12-25T16:36:50Z",
+  "created_at": "2026-12-25T18:58:01Z",
   "assets": [
     {
-      "browser_download_url": "https://github.com/huimao28/rednote-notify-evo/releases/download/v1.0.9/app-release.apk",
+      "browser_download_url": "https://github.com/huimao28/rednote-notify-evo/releases/download/v1.0.10/app-release.apk",
       "content_type": "application/vnd.android.package-archive",
-      "created_at": "2026-12-25T16:40:50Z",
-      "id": 941632853,
+      "created_at": "2026-12-25T19:01:45Z",
+      "id": 942252518,
       "name": "app-release.apk",
-      "size": 2375875,
+      "size": 2375883,
       "state": "uploaded",
-      "url": "https://api.github.com/repos/huimao28/rednote-notify-evo/releases/assets/941632853"
+      "url": "https://api.github.com/repos/huimao28/rednote-notify-evo/releases/assets/942252518"
     }
   ]
 }
