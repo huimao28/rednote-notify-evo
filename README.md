@@ -31,6 +31,10 @@
 - **发送通知权限（Android 13+）**：显示进化版通知与可选前台保活通知。
 - **网络权限（`INTERNET`）**：仅用于用户主动发起的 AI 问答、连接测试与模型列表刷新，不后台上传任何通知内容。
 
+## 匿名使用统计与隐私
+
+可在「设置 → 隐私与本地记录」中随时关闭「匿名使用统计」，关闭后完全不上报。开启时仅通过独立转发接口上报本地随机生成的 UUID（`client_id`）及白名单字段（`app_id`、`app_version`、`android_version`、`device_brand`、`feature`、`engagement_time_msec`、`session_id`），事件仅限 `app_open`、`notification_processed`（按 6 小时节流）、`feature_used`、`app_update`；绝不收集任何通知标题或正文、联系人、账号、设备硬件标识、IP 或 UA。
+
 ## 构建与测试
 
 - 本地：Android Studio（`minSdk 26`、`compileSdk 36`、`targetSdk 35`、Java 17、Gradle 8.11.1）。

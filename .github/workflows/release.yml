@@ -59,3 +59,9 @@ jobs:
           make_latest: ${{ contains(github.ref_name, '-') && 'false' || 'true' }}
           files: app/build/outputs/apk/release/app-release.apk
           fail_on_unmatched_files: true
+      - name: Publish update manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_NAME: ${{ github.ref_name }}
+          CHANNEL: ${{ contains(github.ref_name, '-') && 'beta' || 'official' }}
+        run: bash .github/scripts/publish-update-manifest.sh "$CHANNEL" "$TAG_NAME"

@@ -32,10 +32,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -46,7 +51,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -62,13 +70,22 @@ import androidx.compose.ui.unit.dp
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AboutScreen(onBack: (() -> Unit)? = null) {
+fun AboutScreen(
+    onBack: (() -> Unit)? = null,
+    updateState: AppUpdateUiState = AppUpdateUiState(),
+    onCheckUpdate: () -> Unit = {},
+    onSelectChannel: (AppUpdateChannel) -> Unit = {},
+    onSelectEndpoint: (AppUpdateEndpoint) -> Unit = {},
+    onToggleAutoCheck: (Boolean) -> Unit = {},
+) {
     val context = LocalContext.current
     val versionName = remember(context) {
         runCatching {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName
         }.getOrNull().orEmpty()
     }
+    var showChannelPicker by remember { mutableStateOf(false) }
+    var showEndpointPicker by remember { mutableStateOf(false) }
     val projectUrl = stringResource(R.string.about_project_url)
     val websiteUrl = stringResource(R.string.about_website_url)
     val sponsorUrl = stringResource(R.string.about_sponsor_url)
@@ -170,6 +187,51 @@ fun AboutScreen(onBack: (() -> Unit)? = null) {
             }
 
             item(span = { GridItemSpan(maxLineSpan) }) {
+                Column {
+                    SettingsGroupHeader("应用更新")
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        SettingsActionTile(
+                            title = "检查更新",
+                            summary = if (updateState.checking) "正在检查新版本…" else "当前版本 v${versionName.removePrefix("v")} · 点击立即检查",
+                            leadingIcon = Icons.Default.SystemUpdate,
+                            shape = settingsGroupItemShape(0, 4),
+                            trailing = if (updateState.checking) {
+                                {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(20.dp),
+                                        strokeWidth = 2.dp,
+                                    )
+                                }
+                            } else null,
+                            onClick = onCheckUpdate,
+                        )
+                        SettingsActionTile(
+                            title = "更新通道",
+                            summary = "${updateState.channel.label} · ${updateState.channel.description}",
+                            leadingIcon = Icons.Default.Tune,
+                            shape = settingsGroupItemShape(1, 4),
+                            onClick = { showChannelPicker = true },
+                        )
+                        SettingsActionTile(
+                            title = "更新源",
+                            summary = "${updateState.endpoint.label} · ${updateState.endpoint.description}",
+                            leadingIcon = Icons.Default.CloudDownload,
+                            shape = settingsGroupItemShape(2, 4),
+                            onClick = { showEndpointPicker = true },
+                        )
+                        SettingsSwitchTile(
+                            title = "启动时自动检查更新",
+                            description = "每次冷启动应用时静默检查一次新版本",
+                            checked = updateState.autoCheckEnabled,
+                            shape = settingsGroupItemShape(3, 4),
+                            leadingIcon = Icons.Default.Sync,
+                            onCheckedChange = onToggleAutoCheck,
+                        )
+                    }
+                }
+            }
+
+            item(span = { GridItemSpan(maxLineSpan) }) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Column {
                         SettingsGroupHeader("项目与开源")
@@ -255,6 +317,25 @@ fun AboutScreen(onBack: (() -> Unit)? = null) {
                 }
             }
         }
+    }
+
+    if (showChannelPicker) {
+        val channels = AppUpdateChannel.entries
+        UpdateOptionPickerDialog(
+            title = "选择更新通道",
+            options = channels.map { Triple(it.label, it.description, it == updateState.channel) },
+            onSelect = { index -> onSelectChannel(channels[index]) },
+            onDismiss = { showChannelPicker = false },
+        )
+    }
+    if (showEndpointPicker) {
+        val endpoints = AppUpdateEndpoint.entries
+        UpdateOptionPickerDialog(
+            title = "选择更新源",
+            options = endpoints.map { Triple(it.label, it.description, it == updateState.endpoint) },
+            onSelect = { index -> onSelectEndpoint(endpoints[index]) },
+            onDismiss = { showEndpointPicker = false },
+        )
     }
 }
 

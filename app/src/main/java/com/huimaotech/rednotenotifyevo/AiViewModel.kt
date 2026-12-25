@@ -270,6 +270,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
             mutableState.update { it.copy(phase = AiPhase.ConfigMissing) }
             return
         }
+        AppTelemetry.trackFeatureUsed(getApplication(), "ai_chat")
 
         val priorTurns = state.chatTurns.filterNot { it.isError }
         val userTurn = AiChatTurn(role = AiChatRole.USER, text = question)

@@ -46,6 +46,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.AppSettingsAlt
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.BatterySaver
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.ChatBubble
@@ -256,10 +257,10 @@ private fun SettingsHomeContent(
                 SettingsHomeEntry(
                     category = SettingsCategory.PRIVACY,
                     title = "隐私与本地记录",
-                    summary = "本地加密记录与保留策略",
+                    summary = "本地加密记录、保留策略与匿名统计",
                     icon = Icons.Default.Security,
                     color = Color(0xFF188038),
-                    keywords = "隐私 记录 本地 加密",
+                    keywords = "隐私 记录 本地 加密 统计 匿名",
                 ),
                 SettingsHomeEntry(
                     category = SettingsCategory.AI,
@@ -617,7 +618,12 @@ fun SettingsCategoryScreen(
             when (category) {
                 SettingsCategory.PERMISSIONS -> item(span = { GridItemSpan(maxLineSpan) }) { PermissionsSection(state, actions) }
                 SettingsCategory.CORE -> item(span = { GridItemSpan(maxLineSpan) }) { CoreSection(state, actions) }
-                SettingsCategory.PRIVACY -> item(span = { GridItemSpan(maxLineSpan) }) { privacyContent() }
+                SettingsCategory.PRIVACY -> item(span = { GridItemSpan(maxLineSpan) }) {
+                    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        privacyContent()
+                        AnalyticsPrivacySettingsSection()
+                    }
+                }
                 SettingsCategory.AI -> item(span = { GridItemSpan(maxLineSpan) }) { aiContent() }
                 SettingsCategory.BACKGROUND -> item(span = { GridItemSpan(maxLineSpan) }) { KeepAliveSection(state, actions) }
                 SettingsCategory.BUBBLES -> item(span = { GridItemSpan(maxLineSpan) }) { DirectChatSection(state, actions, onShowLearningChoices) }
@@ -635,6 +641,7 @@ fun SettingsCategoryScreen(
                 cleanupLearnedRoutes = { ManualConversationLearning.forget(context) },
                 removeActiveNotifications = { RedNoteListenerService.cancelAll(context) },
             ).setEnabled(true)
+            AppTelemetry.trackFeatureUsed(context, "bubble_direct")
             directChatEnabled = true
             confirmDirectChat = false
             Toast.makeText(context, "已开启，从下一条新消息起生效", Toast.LENGTH_LONG).show()
@@ -1450,6 +1457,64 @@ private fun LearningChoicesDialog(
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("取消") } },
     )
+}
+
+@Composable
+internal fun AnalyticsPrivacySettingsSection() {
+    val context = LocalContext.current
+    var analyticsEnabled by remember(context) {
+        mutableStateOf(Prefs.isAnalyticsEnabled(context))
+    }
+    Column {
+        SettingsGroupHeader("匿名使用统计")
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            SettingsSwitchTile(
+                title = "匿名使用统计",
+                description = "用于了解版本分布与基础使用情况，关闭后完全停止上报",
+                checked = analyticsEnabled,
+                shape = settingsGroupItemShape(0, 2),
+                leadingIcon = Icons.Default.BarChart,
+                onCheckedChange = { enabled ->
+                    analyticsEnabled = enabled
+                    Prefs.setAnalyticsEnabled(context, enabled)
+                },
+            )
+            Surface(
+                shape = settingsGroupItemShape(1, 2),
+                color = settingsCardContainer(),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Info,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 2.dp).size(20.dp),
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = "收集范围与隐私说明",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        Text(
+                            text = "仅在开启时上报本地随机生成的 UUID（client_id）及以下白名单字段：app_id、app_version、android_version、device_brand、feature、engagement_time_msec、session_id，事件仅限启动应用、通知处理活跃心跳（每 6 小时至多 1 次）、功能入口与更新检查。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = "绝不收集任何通知标题或正文、联系人、账号或设备硬件标识，中转服务也不向统计后台转发 IP 与 UA。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+    }
 }
 
 private fun Context.findActivity(): Activity? {

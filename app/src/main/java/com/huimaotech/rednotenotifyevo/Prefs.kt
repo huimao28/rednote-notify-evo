@@ -142,4 +142,58 @@ object Prefs {
     fun setKeepAliveEnabled(context: Context, value: Boolean) {
         prefs(context).edit().putBoolean(KeepAlivePreferencePolicy.KEY, value).commit()
     }
+
+    private const val KEY_AUTO_CHECK_UPDATE = "auto_check_update"
+    private const val KEY_UPDATE_CHANNEL = "update_channel"
+    private const val KEY_UPDATE_ENDPOINT = "update_endpoint"
+
+    fun isAutoCheckUpdateEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_AUTO_CHECK_UPDATE, true)
+
+    fun setAutoCheckUpdateEnabled(context: Context, value: Boolean) {
+        prefs(context).edit().putBoolean(KEY_AUTO_CHECK_UPDATE, value).apply()
+    }
+
+    fun updateChannel(context: Context, defaultVersionName: String = ""): AppUpdateChannel =
+        AppUpdateChannel.of(prefs(context).getString(KEY_UPDATE_CHANNEL, null), defaultVersionName)
+
+    fun setUpdateChannel(context: Context, channel: AppUpdateChannel) {
+        prefs(context).edit().putString(KEY_UPDATE_CHANNEL, channel.value).apply()
+    }
+
+    fun updateEndpoint(context: Context): AppUpdateEndpoint =
+        AppUpdateEndpoint.of(prefs(context).getString(KEY_UPDATE_ENDPOINT, null))
+
+    fun setUpdateEndpoint(context: Context, endpoint: AppUpdateEndpoint) {
+        prefs(context).edit().putString(KEY_UPDATE_ENDPOINT, endpoint.value).apply()
+    }
+
+    private const val KEY_ANALYTICS_ENABLED = "anonymous_analytics_enabled"
+    private const val KEY_TELEMETRY_CLIENT_ID = "telemetry_client_id"
+    private const val KEY_TELEMETRY_LAST_NOTIFY_MS = "telemetry_last_notify_ms"
+
+    fun isAnalyticsEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_ANALYTICS_ENABLED, true)
+
+    fun setAnalyticsEnabled(context: Context, value: Boolean) {
+        prefs(context).edit().putBoolean(KEY_ANALYTICS_ENABLED, value).apply()
+    }
+
+    /** Lazily generates and persists a random UUID without reading any hardware/device ID. */
+    @Synchronized
+    fun getOrCreateTelemetryClientId(context: Context): String {
+        val store = prefs(context)
+        val existing = store.getString(KEY_TELEMETRY_CLIENT_ID, null)?.trim()
+        if (!existing.isNullOrEmpty()) return existing
+        val created = java.util.UUID.randomUUID().toString()
+        store.edit().putString(KEY_TELEMETRY_CLIENT_ID, created).apply()
+        return created
+    }
+
+    fun lastTelemetryNotificationSentAtMs(context: Context): Long =
+        prefs(context).getLong(KEY_TELEMETRY_LAST_NOTIFY_MS, 0L)
+
+    fun setLastTelemetryNotificationSentAtMs(context: Context, timestampMs: Long) {
+        prefs(context).edit().putLong(KEY_TELEMETRY_LAST_NOTIFY_MS, timestampMs).apply()
+    }
 }
