@@ -1,0 +1,20 @@
+{
+  "tag_name": "v1.0.9",
+  "name": "小红书通知进化 v1.0.9",
+  "body": "# v1.0.9\n\n## 新增 Material 3 检查更新与匿名使用统计\n\n- **应用内检查更新与更新弹窗**：\n  - 关于页新增「应用更新」卡片组，支持手动检查更新、切换更新通道（正式版 / 预发布版 / 全部版本）、切换更新源（自动 / GitHub 直连 / 国内镜像）及开关启动时自动检查更新。\n  - 优先读取 `update-manifests` 静态更新清单（规避 GitHub API 匿名限流），自动模式下直连超时或失败自动切国内镜像，必要时回退至 GitHub Releases API；检测到新版本时弹出 Material 3 更新弹窗，支持应用内显示进度下载并调起系统安装器。\n  - Release 工作流发版后自动更新 `official.json` / `beta.json` 静态更新清单。\n- **匿名使用统计与隐私开关**：\n  - 在「设置 → 隐私与本地记录」新增「匿名使用统计」开关（关闭后完全不上报）及白名单字段说明。\n  - 仅通过独立中转接口上报本地随机 UUID 及白名单基础字段（`app_id`、`app_version`、`android_version`、`device_brand`、`feature`、`engagement_time_msec`、`session_id`），通知处理事件按 6 小时节流；绝不收集任何通知标题/正文、联系人、账号、设备标识、IP 或 UA。\n",
+  "html_url": "https://github.com/huimao28/rednote-notify-evo/releases/tag/v1.0.9",
+  "prerelease": false,
+  "created_at": "2026-12-25T16:36:50Z",
+  "assets": [
+    {
+      "browser_download_url": "https://github.com/huimao28/rednote-notify-evo/releases/download/v1.0.9/app-release.apk",
+      "content_type": "application/vnd.android.package-archive",
+      "created_at": "2026-12-25T16:40:50Z",
+      "id": 941632853,
+      "name": "app-release.apk",
+      "size": 2375875,
+      "state": "uploaded",
+      "url": "https://api.github.com/repos/huimao28/rednote-notify-evo/releases/assets/941632853"
+    }
+  ]
+}
