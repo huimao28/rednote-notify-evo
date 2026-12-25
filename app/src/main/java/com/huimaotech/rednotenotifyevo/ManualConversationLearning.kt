@@ -26,8 +26,12 @@ object ManualConversationLearning {
     private val requests = LearningRequestGate()
     private val automatic = AutoLearningPolicy()
 
-    private fun automaticFailed(conv: Conversation, stage: DiagnosticStage) {
-        automatic.failed(conv)
+    private fun automaticFailed(
+        conv: Conversation,
+        stage: DiagnosticStage,
+        dispatched: Boolean = false,
+    ) {
+        automatic.failed(conv, dispatched = dispatched)
         InMemoryDiagnostics.record(conv.sourceUserId, stage)
     }
 
@@ -74,17 +78,17 @@ object ManualConversationLearning {
     fun learn(activity: Context, conv: Conversation, token: String, auto: Boolean = false) {
         if (!CurrentUserScope.accepts(conv)) {
             status = "仅允许学习应用所在用户空间的小红书通知"
-            if (auto) automaticFailed(conv, DiagnosticStage.AUTO_LEARN_RESULT)
+            if (auto) automaticFailed(conv, DiagnosticStage.AUTO_LEARN_RESULT, dispatched = false)
             return
         }
         if (auto && !Prefs.isAutoLearningEnabled(activity)) {
-            automatic.failed(conv)
+            automatic.failed(conv, dispatched = false)
             return
         }
         val pi = conv.contentIntent
         val key = conv.notificationKey
         if (busy) {
-            if (auto) automaticFailed(conv, DiagnosticStage.AUTO_LEARN_BUSY)
+            if (auto) automaticFailed(conv, DiagnosticStage.AUTO_LEARN_BUSY, dispatched = false)
             return
         }
         if (pi == null ||
@@ -93,11 +97,11 @@ object ManualConversationLearning {
             !CurrentUserScope.accepts(conv.sourceUserId, pi)
         ) {
             status = "通知已变化或入口不可用；下一条新通知可重试"
-            if (auto) automaticFailed(conv, DiagnosticStage.AUTO_LEARN_RESULT)
+            if (auto) automaticFailed(conv, DiagnosticStage.AUTO_LEARN_RESULT, dispatched = false)
             return
         }
         val id = requests.begin() ?: run {
-            if (auto) automaticFailed(conv, DiagnosticStage.AUTO_LEARN_BUSY)
+            if (auto) automaticFailed(conv, DiagnosticStage.AUTO_LEARN_BUSY, dispatched = false)
             return
         }
         val handler = Handler(Looper.getMainLooper())
@@ -108,11 +112,11 @@ object ManualConversationLearning {
                 busy = false
                 requests.cancel()
                 status = if (auto) {
-                    "自动学习超时；下一条新通知可重试"
+                    "自动学习超时；已停止自动重试（可在设置中手动学习）"
                 } else {
                     "5 秒内未收到回调；本次已失效，可重新手动学习"
                 }
-                if (auto) automaticFailed(conv, DiagnosticStage.AUTO_LEARN_TIMEOUT)
+                if (auto) automaticFailed(conv, DiagnosticStage.AUTO_LEARN_TIMEOUT, dispatched = true)
             }
         }
         handler.postDelayed(timeout, 5_000)
@@ -125,8 +129,8 @@ object ManualConversationLearning {
                         !conv.isCurrentSnapshot(token, key, pi) ||
                         returnedPi != pi
                     ) {
-                        status = "回调对应的通知已失效；下一条新通知可重试"
-                        if (auto) automaticFailed(conv, DiagnosticStage.AUTO_LEARN_RESULT)
+                        status = "回调对应的通知已失效；已停止本次自动重试"
+                        if (auto) automaticFailed(conv, DiagnosticStage.AUTO_LEARN_RESULT, dispatched = true)
                     } else {
                         lastCallbackSchema = ConversationShortcuts.describeIntentSchema(intent)
                         val verbatimIntent = ConversationShortcuts.validateAndCopyCallbackIntent(activity, intent)
@@ -146,11 +150,11 @@ object ManualConversationLearning {
                         }
                         if (verbatimIntent == null && route == null) {
                             status = if (auto) {
-                                "回调未包含可直达的公开入口；本次不创建气泡"
+                                "回调未包含可直达的公开入口；已停止自动重试"
                             } else {
                                 "回调未提供可直达的公开入口（已记录脱敏结构，可在诊断中心查看）"
                             }
-                            if (auto) automaticFailed(conv, DiagnosticStage.AUTO_LEARN_MISSING_ROUTE)
+                            if (auto) automaticFailed(conv, DiagnosticStage.AUTO_LEARN_MISSING_ROUTE, dispatched = true)
                         } else {
                             val supersededId = conv.conversationStableId
                             if (route != null) {
@@ -191,11 +195,11 @@ object ManualConversationLearning {
             busy = false
             requests.cancel()
             status = if (auto) {
-                "自动学习发送失败；下一条新通知可重试"
+                "自动学习发送失败；已停止自动重试（可在设置中手动学习）"
             } else {
                 "原通知入口发送失败或已取消；未绑定，请等待新通知"
             }
-            if (auto) automaticFailed(conv, DiagnosticStage.AUTO_LEARN_SEND_FAILED)
+            if (auto) automaticFailed(conv, DiagnosticStage.AUTO_LEARN_SEND_FAILED, dispatched = true)
         }
     }
 
@@ -219,6 +223,7 @@ object ManualConversationLearning {
     fun forget(context: Context, repostNotifications: Boolean = true) {
         requests.cancel()
         busy = false
+        automatic.clearAttempted()
         ConversationShortcuts.clearLearnedIntents()
         ConversationStore.allForUser(CurrentUserScope.id())
             .filter(CurrentUserScope::accepts)

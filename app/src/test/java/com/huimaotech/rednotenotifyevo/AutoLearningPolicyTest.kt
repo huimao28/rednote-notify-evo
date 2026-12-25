@@ -120,4 +120,19 @@ class AutoLearningPolicyTest {
         gate.cancel()
         assertFalse(gate.finish(failure))
     }
+    @Test fun dispatchedFailureNeverRetriesSameOrRecreatedConversation() {
+        val p = AutoLearningPolicy()
+        val first = conversation(30).apply { conversationStableId = "conv_stable_30" }
+        assertTrue(p.admit(first, true, false, 0))
+        p.failed(first, dispatched = true)
+        assertTrue(first.autoLearningConsidered)
+        assertFalse(p.admit(first, true, false, 120_000))
+
+        ConversationStore.remove(30, TEST_USER)
+        val recreated = conversation(30).apply { conversationStableId = "conv_stable_30" }
+        assertFalse(p.admit(recreated, true, false, 240_000))
+
+        p.clearAttempted()
+        assertTrue(p.admit(recreated, true, false, 360_000))
+    }
 }

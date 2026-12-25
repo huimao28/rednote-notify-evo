@@ -17,10 +17,16 @@ enum class AutoLearningDecision {
 /** Main-thread only. Busy/rate-limited work is skipped without consuming the conversation. */
 class AutoLearningPolicy {
     private val attempts = ArrayDeque<Long>()
+    private val attemptedIds = mutableSetOf<String>()
+
+    private fun attemptKey(conv: Conversation): String =
+        conv.conversationStableId.ifBlank { "${conv.sourceUserId}:${conv.nid}" }
 
     fun decide(conv: Conversation, enabled: Boolean, busy: Boolean, now: Long): AutoLearningDecision {
         if (!enabled) return AutoLearningDecision.DISABLED
-        if (conv.autoLearningConsidered) return AutoLearningDecision.ALREADY_CONSIDERED
+        if (conv.autoLearningConsidered || attemptKey(conv) in attemptedIds) {
+            return AutoLearningDecision.ALREADY_CONSIDERED
+        }
         if (conv.learnedRoute != null) return AutoLearningDecision.ALREADY_LEARNED
         if (ConversationStore.get(conv.nid, conv.sourceUserId) !== conv) return AutoLearningDecision.STALE
         if (busy) return AutoLearningDecision.BUSY
@@ -29,6 +35,7 @@ class AutoLearningPolicy {
             return AutoLearningDecision.RATE_LIMITED
         }
         attempts.addLast(now)
+        attemptedIds.add(attemptKey(conv))
         conv.autoLearningConsidered = true
         return AutoLearningDecision.ADMITTED
     }
@@ -36,8 +43,20 @@ class AutoLearningPolicy {
     fun admit(conv: Conversation, enabled: Boolean, busy: Boolean, now: Long): Boolean =
         decide(conv, enabled, busy, now) == AutoLearningDecision.ADMITTED
 
-    fun failed(conv: Conversation) {
-        if (conv.learnedRoute == null) conv.autoLearningConsidered = false
+    /**
+     * Releases the conversation for retry only when the attempt aborted BEFORE dispatching
+     * `PendingIntent.send()`. Once `send()` has been invoked ([dispatched] == true), keep the
+     * conversation marked attempted so incoming messages never repeatedly jump into RedNote.
+     */
+    fun failed(conv: Conversation, dispatched: Boolean = false) {
+        if (!dispatched && conv.learnedRoute == null) {
+            conv.autoLearningConsidered = false
+            attemptedIds.remove(attemptKey(conv))
+        }
+    }
+
+    fun clearAttempted() {
+        attemptedIds.clear()
     }
 }
 
