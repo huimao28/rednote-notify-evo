@@ -90,6 +90,6 @@ class EvolutionActionReceiver : BroadcastReceiver() {
         val nid = conv.nid
         ConversationShortcuts.remove(context, nid, conv.sourceUserId)
         ConversationStore.remove(nid, conv.sourceUserId)
-        RedNoteListenerService.refreshSummaries(context)
+        RedNoteListenerService.refreshSummaries(context, excludeIds = setOf(nid))
     }
 }

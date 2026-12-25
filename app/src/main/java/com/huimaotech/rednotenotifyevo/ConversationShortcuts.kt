@@ -215,20 +215,27 @@ object ConversationShortcuts {
             }
             val launch = targetIntent(context, conv) ?: return false
             val cached = verbatimRoutes[id]
-            val alreadyCurrent = if (cached != null && Prefs.isLauncherControlEnabled(context)) {
-                pushedGenerations[id] == cached.generation &&
-                    sm.getShortcuts(MATCH_OWN_SHORTCUTS).any { it.id == id }
+            val existing = sm.getShortcuts(MATCH_OWN_SHORTCUTS).firstOrNull { it.id == id }
+            val targetCurrent = if (cached != null && Prefs.isLauncherControlEnabled(context)) {
+                pushedGenerations[id] == cached.generation && existing != null
             } else {
-                conv.shortcutPushed && sm.getShortcuts(MATCH_OWN_SHORTCUTS).any { it.id == id }
+                conv.shortcutPushed && existing != null
             }
-            if (alreadyCurrent) {
+            val labelsMatch = existing != null && ShortcutTargetCore.labelsMatch(
+                existingShortLabel = existing.shortLabel?.toString(),
+                existingLongLabel = existing.longLabel?.toString(),
+                expectedTitle = conv.title,
+            )
+            if (targetCurrent && labelsMatch) {
                 conv.shortcutPushed = true
                 return true
             }
             if (sm.isRateLimitingActive) {
-                conv.shortcutPushed = false
-                conv.learningStatus = "系统 shortcut 限流：本次使用普通消息通知"
-                return false
+                conv.shortcutPushed = targetCurrent
+                if (!targetCurrent) {
+                    conv.learningStatus = "系统 shortcut 限流：本次使用普通消息通知"
+                }
+                return targetCurrent
             }
             val avatar = conv.displayLargeIcon(Prefs.isCircularAvatarEnabled(context))
             val person = Person.Builder()

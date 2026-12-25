@@ -16,12 +16,66 @@ object UnifiedConversationFoldingPolicy {
         val lastTimestamp: Long,
     )
 
-    data class Result(val showSummary: Boolean, val entries: List<Entry>)
+    data class ActiveShadeEntry(
+        val id: Int,
+        val groupKey: String?,
+        val isGroupSummary: Boolean,
+        val isBubbleSuppressed: Boolean,
+        val title: String,
+        val lastMessage: String,
+        val postTime: Long,
+    )
+
+    data class Result(
+        val showSummary: Boolean,
+        val entries: List<Entry>,
+        val totalCount: Int = entries.size,
+    )
 
     fun evaluate(entries: List<Entry>): Result = Result(
         showSummary = entries.size >= SUMMARY_THRESHOLD,
         entries = entries.sortedByDescending { it.lastTimestamp }.take(MAX_SUMMARY_LINES),
+        totalCount = entries.size,
     )
+
+    fun mergeWithActiveShade(
+        conversations: List<Conversation>,
+        activeShade: List<ActiveShadeEntry>,
+        ignoredIds: Set<Int>,
+    ): List<Entry> {
+        val convById = conversations.associateBy { it.nid }
+        val suppressedIds = activeShade
+            .asSequence()
+            .filter { it.isBubbleSuppressed }
+            .map { it.id }
+            .toSet()
+        val merged = LinkedHashMap<Int, Entry>()
+        for (conv in conversations) {
+            if (conv.nid in ignoredIds || conv.nid in suppressedIds) continue
+            val last = conv.messages.lastOrNull()
+            merged[conv.nid] = Entry(
+                id = conv.nid,
+                type = conv.type,
+                title = conv.title,
+                lastMessage = last?.text.orEmpty(),
+                lastTimestamp = last?.timestamp ?: conv.notificationPostTime,
+            )
+        }
+        for (shade in activeShade) {
+            if (shade.id in ignoredIds || shade.isGroupSummary || shade.isBubbleSuppressed) continue
+            if (shade.groupKey != GROUP_KEY) continue
+            if (shade.id in merged) continue
+            val conv = convById[shade.id]
+            merged[shade.id] = Entry(
+                id = shade.id,
+                type = conv?.type ?: ConversationType.UNKNOWN,
+                title = shade.title.ifBlank { conv?.title.orEmpty() },
+                lastMessage = shade.lastMessage,
+                lastTimestamp = shade.postTime,
+            )
+        }
+        return merged.values.toList()
+    }
 
     fun fromConversations(conversations: List<Conversation>): Result = evaluate(
         conversations.map { conversation ->

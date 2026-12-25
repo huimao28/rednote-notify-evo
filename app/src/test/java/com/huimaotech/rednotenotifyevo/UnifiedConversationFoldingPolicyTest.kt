@@ -58,4 +58,46 @@ class UnifiedConversationFoldingPolicyTest {
         assertEquals(900010, UnifiedConversationFoldingPolicy.SUMMARY_ID)
         assertEquals(NotificationFactory.SUMMARY_ID_UNIFIED, UnifiedConversationFoldingPolicy.SUMMARY_ID)
     }
+
+    @Test fun `mergeWithActiveShade restores pre-restart notifications and excludes suppressed bubbles`() {
+        val liveConv = Conversation(nid = 101, sourceUserId = 0).apply {
+            title = "好友A"
+            type = ConversationType.DIRECT
+            notificationPostTime = 200L
+            messages.add(ChatMessage("最新消息", "好友A", 200L))
+        }
+        val activeShade = listOf(
+            UnifiedConversationFoldingPolicy.ActiveShadeEntry(
+                id = 102,
+                groupKey = UnifiedConversationFoldingPolicy.GROUP_KEY,
+                isGroupSummary = false,
+                isBubbleSuppressed = false,
+                title = "群聊B",
+                lastMessage = "好的",
+                postTime = 100L,
+            ),
+            UnifiedConversationFoldingPolicy.ActiveShadeEntry(
+                id = 103,
+                groupKey = UnifiedConversationFoldingPolicy.GROUP_KEY,
+                isGroupSummary = false,
+                isBubbleSuppressed = true,
+                title = "气泡C",
+                lastMessage = "在吗",
+                postTime = 150L,
+            ),
+        )
+        val merged = UnifiedConversationFoldingPolicy.mergeWithActiveShade(
+            conversations = listOf(liveConv),
+            activeShade = activeShade,
+            ignoredIds = setOf(UnifiedConversationFoldingPolicy.SUMMARY_ID),
+        )
+        val result = UnifiedConversationFoldingPolicy.evaluate(merged)
+        assertTrue(result.showSummary)
+        assertEquals(2, result.totalCount)
+        assertEquals(listOf(101, 102), result.entries.map { it.id })
+        assertFalse(ShortcutTargetCore.labelsMatch("旧昵称", "旧昵称", "新备注"))
+        assertTrue(ShortcutTargetCore.labelsMatch("新备注", "新备注", "新备注"))
+        assertTrue(ConversationChannelPolicy.shouldUpdateName("旧昵称", "新备注"))
+        assertFalse(ConversationChannelPolicy.shouldUpdateName("新备注", "新备注"))
+    }
 }

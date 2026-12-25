@@ -98,11 +98,18 @@ object NotificationFactory {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return parentId
         val shortcutId = ConversationShortcuts.shortcutId(conv)
         val id = ConversationChannelPolicy.channelId(parentId, shortcutId)
-        if (ConversationChannelPolicy.shouldCreate(nm.getNotificationChannel(id) != null, conv.shortcutPushed)) {
+        val existing = nm.getNotificationChannel(id)
+        if (ConversationChannelPolicy.shouldCreate(existing != null, conv.shortcutPushed)) {
             val parent = nm.getNotificationChannel(parentId) ?: return parentId
             val channel = NotificationChannel(id, conv.title, parent.importance)
             channel.setConversationId(parentId, shortcutId)
             nm.createNotificationChannel(channel)
+        } else if (existing != null && ConversationChannelPolicy.shouldUpdateName(
+                existing.name?.toString(), conv.title
+            )
+        ) {
+            existing.name = conv.title
+            nm.createNotificationChannel(existing)
         }
         return if (nm.getNotificationChannel(id) != null) id else parentId
     }
@@ -418,11 +425,40 @@ object NotificationFactory {
         }
     }
 
-    fun buildSummaryNotification(context: Context): Notification? {
-        val active = ConversationStore.allForUser(CurrentUserScope.id())
-        val policy = UnifiedConversationFoldingPolicy.fromConversations(active)
+    fun buildSummaryNotification(
+        context: Context,
+        excludeIds: Set<Int> = emptySet(),
+    ): Notification? {
+        val nm = context.getSystemService(NotificationManager::class.java)
+        val activeShade = runCatching { nm?.activeNotifications?.toList().orEmpty() }
+            .getOrDefault(emptyList())
+            .mapNotNull { sbn ->
+                val n = sbn.notification ?: return@mapNotNull null
+                val isGroupSummary = (n.flags and Notification.FLAG_GROUP_SUMMARY) != 0
+                val isBubbleSuppressed = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+                    (n.flags and Notification.FLAG_BUBBLE) != 0 &&
+                    n.bubbleMetadata?.isNotificationSuppressed == true
+                val title = n.extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
+                val text = n.extras?.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
+                UnifiedConversationFoldingPolicy.ActiveShadeEntry(
+                    id = sbn.id,
+                    groupKey = n.group,
+                    isGroupSummary = isGroupSummary,
+                    isBubbleSuppressed = isBubbleSuppressed,
+                    title = title,
+                    lastMessage = text,
+                    postTime = n.`when`.takeIf { it > 0L } ?: sbn.postTime,
+                )
+            }
+        val merged = UnifiedConversationFoldingPolicy.mergeWithActiveShade(
+            conversations = ConversationStore.allForUser(CurrentUserScope.id()),
+            activeShade = activeShade,
+            ignoredIds = RedNoteListenerService.nonConversationNotificationIds() + excludeIds,
+        )
+        val policy = UnifiedConversationFoldingPolicy.evaluate(merged)
         if (!policy.showSummary) return null
-        val summaryText = "${active.size} 个会话有新消息"
+        val summaryText = "${policy.totalCount} 个会话有新消息"
+        val latestTimestamp = policy.entries.firstOrNull()?.lastTimestamp ?: System.currentTimeMillis()
         val style = Notification.InboxStyle().setBigContentTitle("小红书通知进化")
         policy.entries.forEach { entry ->
             style.addLine("${entry.title}：${entry.lastMessage}")
@@ -433,6 +469,8 @@ object NotificationFactory {
             .setColor(REDNOTE_BRAND_COLOR_ARGB)
             .setContentTitle("小红书通知进化")
             .setContentText(summaryText)
+            .setShowWhen(true)
+            .setWhen(latestTimestamp)
             .setVisibility(Notification.VISIBILITY_PRIVATE)
             .setGroup(GROUP_UNIFIED)
             .setGroupSummary(true)
