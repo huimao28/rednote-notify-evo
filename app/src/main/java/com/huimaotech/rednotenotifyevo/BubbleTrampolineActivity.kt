@@ -60,6 +60,11 @@ class BubbleTrampolineActivity : Activity() {
             setTextColor(Color.BLACK)
         }
         setContentView(tv)
+        val nid = intent.getIntExtra(EXTRA_NID, -1)
+        val sourceUserId = intent.getIntExtra(EXTRA_SOURCE_USER_ID, -1)
+        if (nid >= 0 && sourceUserId == CurrentUserScope.id()) {
+            RedNoteListenerService.onBubbleLaunched(this, keepNid = nid)
+        }
         handler.postDelayed(fallback, FALLBACK_DELAY_MS)
     }
 

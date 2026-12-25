@@ -2,7 +2,7 @@ package com.huimaotech.rednotenotifyevo
 
 /** Pure policy for deciding whether active unread conversations share a summary. */
 object UnifiedConversationFoldingPolicy {
-    const val SUMMARY_THRESHOLD = 3
+    const val SUMMARY_THRESHOLD = 2
     const val MAX_SUMMARY_LINES = 5
     const val GROUP_KEY = "evo_group_unified_conversations"
     const val SUMMARY_ID = 900010
