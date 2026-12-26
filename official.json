@@ -1,20 +1,20 @@
 {
-  "tag_name": "v1.0.11",
-  "name": "小红书通知进化 v1.0.11",
-  "body": "# v1.0.11\n\n## 修复同一群聊消息分裂为两条通知卡片\n\n- **统一私聊与群聊的通知 ID、会话身份与头像缓存命名空间**：当小红书群聊收到不带 `发言人: 正文` 前缀的消息（如表情、图片、连续推送或系统提示）时，不再因临时按私聊解析而生成不同 `nid` 导致同一个群聊分裂成两条通知卡片。\n- **群聊类型自动升级与黏性保持**：先收到无发言人前缀消息、后收到正常群消息时自动合并进同一会话并升级为群聊；已识别为群聊的会话后续再收到无发言人前缀消息时保持群聊类型不变，且不破坏已学习的会话 Shortcut 与气泡路由。\n",
-  "html_url": "https://github.com/huimao28/rednote-notify-evo/releases/tag/v1.0.11",
+  "tag_name": "v1.0.12",
+  "name": "小红书通知进化 v1.0.12",
+  "body": "# v1.0.12\n\n## 修复隐式深链气泡打开首页而非对应会话\n\n- **支持隐式深链 Activity 解析**：小红书部分通知学习回调为隐式深链 Intent（`comp=null`、`ACTION_VIEW` + `data` URI）；此前会错误回退绑定至启动页 Activity，导致气泡无法直达对应会话。现改为通过 `PackageManager.queryIntentActivities` 解析小红书包内真正处理该深链的公开 Activity 并直接绑定。\n- **自动原地升级旧版 Shortcut**：将直达路由版本升级为 `v2`，升级安装后收到消息时自动重解析并修复旧版误绑至启动页的深链 Shortcut（保留原会话 ID 与气泡权限，无需手动清除学习结果）。\n- **深链稳定身份去噪与诊断增强**：计算稳定会话 ID 时自动忽略 `msg_id` 等瞬态查询参数（跳转仍完整保留原 URI），并在诊断中心回调结构中补充脱敏的 `pkg`、`scheme` 与 `resolved` 目标 Activity 信息。\n",
+  "html_url": "https://github.com/huimao28/rednote-notify-evo/releases/tag/v1.0.12",
   "prerelease": false,
-  "created_at": "2026-12-26T04:11:05Z",
+  "created_at": "2026-12-26T09:37:11Z",
   "assets": [
     {
-      "browser_download_url": "https://github.com/huimao28/rednote-notify-evo/releases/download/v1.0.11/app-release.apk",
+      "browser_download_url": "https://github.com/huimao28/rednote-notify-evo/releases/download/v1.0.12/app-release.apk",
       "content_type": "application/vnd.android.package-archive",
-      "created_at": "2026-12-26T04:16:29Z",
-      "id": 944393460,
+      "created_at": "2026-12-26T09:41:16Z",
+      "id": 945624625,
       "name": "app-release.apk",
       "size": 2375883,
       "state": "uploaded",
-      "url": "https://api.github.com/repos/huimao28/rednote-notify-evo/releases/assets/944393460"
+      "url": "https://api.github.com/repos/huimao28/rednote-notify-evo/releases/assets/945624625"
     }
   ]
 }
