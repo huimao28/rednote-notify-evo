@@ -1,20 +1,20 @@
 {
-  "tag_name": "v1.0.10",
-  "name": "小红书通知进化 v1.0.10",
-  "body": "# v1.0.10\n\n## 修复收到消息偶发自动跳进小红书对话\n\n- **补齐系统 Shortcut 持久化路由恢复**：在发布与判断直达路由前自动从系统 `ShortcutManager` 恢复已学习会话（兼容旧版已发布的直达 Shortcut），解决进程重启、覆盖更新或划掉通知后再来消息时直达路由丢失、被覆盖回跳板并重新触发自动学习的问题。\n- **自动学习失败不再反复重试**：对已实际发出原通知回调请求的会话增加进程级去重；遇到超时、回调无可用直达入口或发送失败时，本进程内停止自动重试（即使通知被划掉重建），彻底避免反复自动跳进小红书对话；仍可在「气泡聊天与学习」中手动学习或清除后重学。\n",
-  "html_url": "https://github.com/huimao28/rednote-notify-evo/releases/tag/v1.0.10",
+  "tag_name": "v1.0.11",
+  "name": "小红书通知进化 v1.0.11",
+  "body": "# v1.0.11\n\n## 修复同一群聊消息分裂为两条通知卡片\n\n- **统一私聊与群聊的通知 ID、会话身份与头像缓存命名空间**：当小红书群聊收到不带 `发言人: 正文` 前缀的消息（如表情、图片、连续推送或系统提示）时，不再因临时按私聊解析而生成不同 `nid` 导致同一个群聊分裂成两条通知卡片。\n- **群聊类型自动升级与黏性保持**：先收到无发言人前缀消息、后收到正常群消息时自动合并进同一会话并升级为群聊；已识别为群聊的会话后续再收到无发言人前缀消息时保持群聊类型不变，且不破坏已学习的会话 Shortcut 与气泡路由。\n",
+  "html_url": "https://github.com/huimao28/rednote-notify-evo/releases/tag/v1.0.11",
   "prerelease": false,
-  "created_at": "2026-12-25T18:58:01Z",
+  "created_at": "2026-12-26T04:11:05Z",
   "assets": [
     {
-      "browser_download_url": "https://github.com/huimao28/rednote-notify-evo/releases/download/v1.0.10/app-release.apk",
+      "browser_download_url": "https://github.com/huimao28/rednote-notify-evo/releases/download/v1.0.11/app-release.apk",
       "content_type": "application/vnd.android.package-archive",
-      "created_at": "2026-12-25T19:01:45Z",
-      "id": 942252518,
+      "created_at": "2026-12-26T04:16:29Z",
+      "id": 944393460,
       "name": "app-release.apk",
       "size": 2375883,
       "state": "uploaded",
-      "url": "https://api.github.com/repos/huimao28/rednote-notify-evo/releases/assets/942252518"
+      "url": "https://api.github.com/repos/huimao28/rednote-notify-evo/releases/assets/944393460"
     }
   ]
 }
