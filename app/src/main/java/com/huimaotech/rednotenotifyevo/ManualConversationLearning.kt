@@ -132,23 +132,33 @@ object ManualConversationLearning {
                         status = "回调对应的通知已失效；已停止本次自动重试"
                         if (auto) automaticFailed(conv, DiagnosticStage.AUTO_LEARN_RESULT, dispatched = true)
                     } else {
-                        lastCallbackSchema = ConversationShortcuts.describeIntentSchema(intent)
+                        lastCallbackSchema = ConversationShortcuts.describeIntentSchema(
+                            context = activity,
+                            intent = intent,
+                        )
                         val verbatimIntent = ConversationShortcuts.validateAndCopyCallbackIntent(activity, intent)
                         val route = try {
-                            val callbackComponent = intent?.component
-                                ?.takeIf { it.packageName == RedNoteSourceApp.PACKAGE_NAME }
-                                ?.className
+                            val resolvedClass = verbatimIntent?.component?.className
+                                ?: intent?.component
+                                    ?.takeIf { it.packageName == RedNoteSourceApp.PACKAGE_NAME }
+                                    ?.className
                             val primitiveExtras = ConversationShortcuts.extractPrimitiveExtras(intent?.extras)
                             ShortcutTargetCore.extractRoute(
                                 rawExtras = primitiveExtras,
-                                targetClass = callbackComponent,
+                                targetClass = resolvedClass,
                                 action = intent?.action,
                                 dataUri = intent?.dataString,
                             )
                         } catch (_: RuntimeException) {
                             null
                         }
-                        if (verbatimIntent == null && route == null) {
+                        val launchableFallback = if (verbatimIntent == null && route != null) {
+                            ConversationShortcuts.directIntent(activity, route)
+                        } else {
+                            null
+                        }
+                        val effectiveIntent = verbatimIntent ?: launchableFallback
+                        if (effectiveIntent == null) {
                             status = if (auto) {
                                 "回调未包含可直达的公开入口；已停止自动重试"
                             } else {
@@ -164,12 +174,10 @@ object ManualConversationLearning {
                                 )
                                 conv.conversationIdentityKind = ConversationIdentityStore.Kind.STABLE
                             }
-                            if (verbatimIntent != null) {
-                                ConversationShortcuts.putLearnedIntent(
-                                    ConversationShortcuts.shortcutId(conv),
-                                    verbatimIntent,
-                                )
-                            }
+                            ConversationShortcuts.putLearnedIntent(
+                                ConversationShortcuts.shortcutId(conv),
+                                effectiveIntent,
+                            )
                             conv.shortcutPushed = false
                             if (supersededId != conv.conversationStableId) {
                                 ConversationShortcuts.retireSupersededShortcut(activity, supersededId)

@@ -9,9 +9,12 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.LocusId
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
+import android.content.pm.ResolveInfo
 import android.content.pm.ShortcutInfo
 import android.content.pm.ShortcutManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
@@ -41,44 +44,93 @@ object ConversationShortcuts {
         return resolved ?: ComponentName(RedNoteSourceApp.PACKAGE_NAME, RedNoteSourceApp.DEFAULT_LAUNCHER_CLASS)
     }
 
+    private fun toLauncherAccess(info: ActivityInfo): ShortcutTargetCore.LauncherAccess =
+        ShortcutTargetCore.LauncherAccess(
+            exported = info.exported,
+            activityEnabled = info.enabled,
+            applicationEnabled = info.applicationInfo.enabled,
+            permission = info.permission,
+        )
+
+    @Suppress("DEPRECATION")
+    private fun queryActivities(pm: PackageManager, probe: Intent, flags: Int): List<ResolveInfo> = try {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            pm.queryIntentActivities(probe, PackageManager.ResolveInfoFlags.of(flags.toLong()))
+        } else {
+            pm.queryIntentActivities(probe, flags)
+        }
+    } catch (_: RuntimeException) {
+        emptyList()
+    }
+
     internal fun activityIsUsable(context: Context, component: ComponentName): Boolean {
         val info = try {
             context.packageManager.getActivityInfo(component, 0)
         } catch (_: Exception) {
             null
         } ?: return false
-        return ShortcutTargetCore.LauncherAccess(
-            exported = info.exported,
-            activityEnabled = info.enabled,
-            applicationEnabled = info.applicationInfo.enabled,
-            permission = info.permission,
-        ).usable
+        return toLauncherAccess(info).usable
     }
 
     internal fun launcherIsUsable(context: Context): Boolean =
         launcherComponent(context)?.let { activityIsUsable(context, it) } == true
 
+    internal fun resolveUsableActivity(context: Context, intent: Intent): ActivityInfo? {
+        val explicit = intent.component
+        if (explicit != null) {
+            if (explicit.packageName != RedNoteSourceApp.PACKAGE_NAME) return null
+            val info = try {
+                context.packageManager.getActivityInfo(explicit, 0)
+            } catch (_: PackageManager.NameNotFoundException) {
+                null
+            } catch (_: SecurityException) {
+                null
+            } catch (_: RuntimeException) {
+                null
+            } ?: return null
+            return info.takeIf { toLauncherAccess(it).usable }
+        }
+        val action = intent.action?.takeIf { it.isNotBlank() } ?: return null
+        val data = intent.data ?: return null
+        val pkg = RedNoteSourceApp.PACKAGE_NAME
+        if (intent.`package` != null && intent.`package` != pkg) return null
+        val probe = Intent(action).apply {
+            if (intent.type != null) {
+                setDataAndType(data, intent.type)
+            } else {
+                setData(data)
+            }
+            setPackage(pkg)
+            intent.categories?.forEach(::addCategory)
+        }
+        val pm = context.packageManager
+        val resolveInfos = queryActivities(pm, probe, PackageManager.MATCH_DEFAULT_ONLY)
+            .ifEmpty { queryActivities(pm, probe, 0) }
+        val activityInfos = resolveInfos.mapNotNull { it.activityInfo }
+        if (activityInfos.isEmpty()) return null
+        val launcherClass = launcherComponent(context)?.className
+        val selected = ShortcutTargetCore.selectResolvedActivity(
+            candidates = activityInfos.map { info ->
+                ShortcutTargetCore.ResolvedActivityCandidate(
+                    packageName = info.packageName,
+                    className = info.name,
+                    access = toLauncherAccess(info),
+                )
+            },
+            expectedPackage = pkg,
+            launcherClassName = launcherClass,
+        ) ?: return null
+        return activityInfos.firstOrNull {
+            it.packageName == selected.packageName && it.name == selected.className
+        }
+    }
+
     internal fun validateAndCopyCallbackIntent(context: Context, intent: Intent?): Intent? {
         val source = intent ?: return null
-        val component = source.component ?: return null
-        if (component.packageName != RedNoteSourceApp.PACKAGE_NAME) return null
-        val info = try {
-            context.packageManager.getActivityInfo(component, 0)
-        } catch (_: PackageManager.NameNotFoundException) {
-            return null
-        } catch (_: SecurityException) {
-            return null
-        } catch (_: RuntimeException) {
-            return null
-        }
-        val access = ShortcutTargetCore.LauncherAccess(
-            exported = info.exported,
-            activityEnabled = info.enabled,
-            applicationEnabled = info.applicationInfo.enabled,
-            permission = info.permission,
-        )
-        if (!access.usable) return null
-        return Intent(source).setComponent(ComponentName(info.packageName, info.name))
+        val info = resolveUsableActivity(context, source) ?: return null
+        return Intent(source)
+            .setPackage(info.packageName)
+            .setComponent(ComponentName(info.packageName, info.name))
     }
 
     internal fun putLearnedIntent(stableId: String, validatedIntent: Intent) {
@@ -100,7 +152,8 @@ object ConversationShortcuts {
     /**
      * Restores a previously published direct RedNote shortcut from ShortcutManager into process
      * memory so restarts, upgrades, and notification dismissals never clobber the direct route
-     * or re-trigger automatic PendingIntent.send() learning.
+     * or re-trigger automatic PendingIntent.send() learning. Legacy v1 shortcuts whose ACTION_VIEW
+     * deep links were previously bound to the launcher Activity are automatically re-resolved and upgraded.
      */
     internal fun restoreLearnedRoute(
         context: Context,
@@ -122,14 +175,32 @@ object ConversationShortcuts {
             null
         } ?: return false
         val shortcutIntent = existing.intent ?: return false
-        val validated = validateAndCopyCallbackIntent(context, shortcutIntent) ?: return false
+        val extras = extractPrimitiveExtras(shortcutIntent.extras)
+        val routeVersion = ShortcutTargetCore.routeVersionOf(extras)
+        val validated: Intent
+        val needsRepublish: Boolean
+        if (routeVersion == ShortcutTargetCore.ROUTE_VERSION) {
+            validated = validateAndCopyCallbackIntent(context, shortcutIntent) ?: return false
+            needsRepublish = false
+        } else {
+            val probe = if (shortcutIntent.data != null) {
+                Intent(shortcutIntent).setComponent(null)
+            } else {
+                shortcutIntent
+            }
+            validated = validateAndCopyCallbackIntent(context, probe) ?: return false
+            needsRepublish = true
+        }
         if (!alreadyCached) {
-            val gen = synchronized(this) { ++generationCounter }
-            verbatimRoutes[id] = CachedVerbatimRoute(Intent(validated), gen)
-            pushedGenerations[id] = gen
+            if (needsRepublish) {
+                putLearnedIntent(id, validated)
+            } else {
+                val gen = synchronized(this) { ++generationCounter }
+                verbatimRoutes[id] = CachedVerbatimRoute(Intent(validated), gen)
+                pushedGenerations[id] = gen
+            }
         }
         if (conv.learnedRoute == null) {
-            val extras = extractPrimitiveExtras(validated.extras)
             val ownShortcut = ShortcutTargetCore.OwnShortcut(
                 id = existing.id,
                 componentPackage = validated.component?.packageName,
@@ -147,7 +218,11 @@ object ConversationShortcuts {
                 )
         }
         conv.autoLearningConsidered = true
-        conv.learningStatus = "已从本机系统 Shortcut 恢复直达会话"
+        conv.learningStatus = if (needsRepublish) {
+            "已自动修复并升级旧版直达会话 Shortcut"
+        } else {
+            "已从本机系统 Shortcut 恢复直达会话"
+        }
         return true
     }
 
@@ -187,17 +262,30 @@ object ConversationShortcuts {
         return ShortcutTargetCore.filterPersistableExtras(raw)
     }
 
-    internal fun describeIntentSchema(intent: Intent?): String {
+    internal fun describeIntentSchema(
+        context: Context? = null,
+        intent: Intent?,
+    ): String {
         if (intent == null) return "intent=null"
         val comp = intent.component?.shortClassName ?: "null"
+        val pkg = intent.`package` ?: "null"
         val action = intent.action ?: "null"
+        val scheme = intent.data?.scheme ?: "none"
         val hasData = !intent.dataString.isNullOrEmpty()
+        val resolved = if (context != null) {
+            resolveUsableActivity(context, intent)
+                ?.let { ComponentName(it.packageName, it.name).shortClassName }
+                ?: "none"
+        } else {
+            "n/a"
+        }
         val flags = "0x" + Integer.toHexString(intent.flags)
-        val extras = intent.extras ?: return "comp=$comp action=$action hasData=$hasData flags=$flags extras=none"
+        val header = "comp=$comp pkg=$pkg resolved=$resolved action=$action scheme=$scheme hasData=$hasData flags=$flags"
+        val extras = intent.extras ?: return "$header extras=none"
         val keys = try {
             extras.keySet()?.sorted().orEmpty()
         } catch (e: RuntimeException) {
-            return "comp=$comp action=$action hasData=$hasData flags=$flags unparcelError=${e.javaClass.simpleName}"
+            return "$header unparcelError=${e.javaClass.simpleName}"
         }
         val fields = keys.take(40).map { key ->
             val typeName = try {
@@ -220,7 +308,7 @@ object ConversationShortcuts {
             }
             "$key:$typeName"
         }
-        return "comp=$comp action=$action hasData=$hasData flags=$flags extras=[${fields.joinToString(", ")}]"
+        return "$header extras=[${fields.joinToString(", ")}]"
     }
 
     private fun targetIntent(
@@ -239,15 +327,23 @@ object ConversationShortcuts {
     }
 
     internal fun directIntent(context: Context, route: LearnedRedNoteRoute): Intent? {
+        val action = route.action?.takeIf { it.isNotBlank() } ?: Intent.ACTION_MAIN
+        val parsedData = route.dataUri?.takeIf { it.isNotBlank() }?.let { Uri.parse(it) }
         val preferred = route.targetClass?.let { ComponentName(RedNoteSourceApp.PACKAGE_NAME, it) }
         val component = preferred?.takeIf { activityIsUsable(context, it) }
-            ?: launcherComponent(context)?.takeIf { activityIsUsable(context, it) }
+            ?: if (parsedData != null) {
+                val probe = Intent(action, parsedData).setPackage(RedNoteSourceApp.PACKAGE_NAME)
+                resolveUsableActivity(context, probe)
+                    ?.let { ComponentName(it.packageName, it.name) }
+            } else {
+                launcherComponent(context)?.takeIf { activityIsUsable(context, it) }
+            }
             ?: return null
-        val action = route.action?.takeIf { it.isNotBlank() } ?: Intent.ACTION_MAIN
         return Intent(action).apply {
+            setPackage(component.packageName)
             setComponent(component)
             if (action == Intent.ACTION_MAIN) addCategory(Intent.CATEGORY_LAUNCHER)
-            route.dataUri?.takeIf { it.isNotBlank() }?.let { data = android.net.Uri.parse(it) }
+            if (parsedData != null) data = parsedData
             for ((key, value) in route.extras) {
                 when (value) {
                     is String -> putExtra(key, value)
