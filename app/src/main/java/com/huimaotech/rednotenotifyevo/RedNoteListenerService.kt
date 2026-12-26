@@ -372,7 +372,7 @@ class RedNoteListenerService : NotificationListenerService() {
 
         when (parsed) {
             is ParsedRedNoteNotification.DirectMessage -> {
-                convKey = "dm:${parsed.sender}"
+                convKey = RedNoteNotificationParser.chatConversationKey(parsed.sender)
                 convTitle = parsed.sender
                 convType = ConversationType.DIRECT
                 interactionKind = null
@@ -382,7 +382,7 @@ class RedNoteListenerService : NotificationListenerService() {
                 explicitCount = parsed.explicitCount
             }
             is ParsedRedNoteNotification.GroupMessage -> {
-                convKey = "grp:${parsed.groupName}"
+                convKey = RedNoteNotificationParser.chatConversationKey(parsed.groupName)
                 convTitle = parsed.groupName
                 convType = ConversationType.GROUP
                 interactionKind = null
@@ -416,7 +416,8 @@ class RedNoteListenerService : NotificationListenerService() {
 
         val nid = RedNoteNotificationParser.conversationNid(convKey)
         val conv = ConversationStore.getOrCreate(nid, convTitle, sourceUserId, CurrentUserScope.id())
-        conv.type = convType
+        val effectiveType = RedNoteNotificationParser.mergeConversationType(conv.type, convType)
+        conv.type = effectiveType
         conv.interactionKind = interactionKind
         conv.smallIcon = notification.smallIcon
         conv.replaceSnapshot(
@@ -426,14 +427,14 @@ class RedNoteListenerService : NotificationListenerService() {
             identity = convKey,
         )
         conv.directChatEligible = Prefs.isDirectChatEnabled(this) &&
-            (convType == ConversationType.DIRECT || convType == ConversationType.GROUP)
+            (effectiveType == ConversationType.DIRECT || effectiveType == ConversationType.GROUP)
 
         if (conv.conversationStableId.isEmpty()) {
             val resolved = ConversationIdentityStore.resolve(
                 context = this,
                 nid = nid,
                 sourceUserId = sourceUserId,
-                type = convType,
+                type = effectiveType,
                 conversationKey = convKey,
                 sourceIdentity = convKey,
             )
@@ -448,19 +449,22 @@ class RedNoteListenerService : NotificationListenerService() {
         val avatarResult = RedNoteAvatarExtractor.extract(this, notification)
         val incomingIcon = avatarResult.icon
         lastNotificationSchema += " avatar=${avatarResult.source}"
+        val cacheScope = when (effectiveType) {
+            ConversationType.DIRECT, ConversationType.GROUP -> "chat"
+            ConversationType.INTERACTION -> "sender"
+            else -> "push"
+        }
         if (incomingIcon != null) {
             conv.updateLargeIcon(this, incomingIcon, circular)
-            val cacheScope = when (convType) {
-                ConversationType.GROUP -> "group"
-                ConversationType.DIRECT -> "sender"
-                ConversationType.INTERACTION -> "sender"
-                else -> "push"
-            }
-            val cacheIdentity = if (convType == ConversationType.INTERACTION) senderName else convTitle
+            val cacheIdentity = if (effectiveType == ConversationType.INTERACTION) senderName else convTitle
             AvatarDiskCache.putIcon(this, cacheScope, cacheIdentity, incomingIcon)
         } else if (conv.originalLargeIcon == null) {
-            val cacheScope = if (convType == ConversationType.GROUP) "group" else "sender"
             val cached = AvatarDiskCache.getIcon(this, cacheScope, convTitle)
+                ?: if (effectiveType == ConversationType.GROUP) {
+                    AvatarDiskCache.getIcon(this, "group", convTitle)
+                } else {
+                    AvatarDiskCache.getIcon(this, "sender", convTitle)
+                }
             if (cached != null) {
                 conv.updateLargeIcon(this, cached, circular)
             }

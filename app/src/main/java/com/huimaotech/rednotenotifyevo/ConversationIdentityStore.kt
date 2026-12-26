@@ -41,7 +41,7 @@ object ConversationIdentityStore {
         sourceIdentity: String?,
     ): Resolution {
         val salt = salt(context)
-        val scopedKey = "${RedNoteSourceApp.SHORT_CODE}|${type.name}|$conversationKey"
+        val scopedKey = "${RedNoteSourceApp.SHORT_CODE}|${RedNoteNotificationParser.identityScope(type)}|$conversationKey"
         val identityProof = ConversationIdentityCore.proof(salt, "source", sourceIdentity ?: scopedKey)
         val titleProof = ConversationIdentityCore.proof(
             salt, "title-source", "$scopedKey|${sourceIdentity.orEmpty()}"
@@ -71,7 +71,7 @@ object ConversationIdentityStore {
             salt, context.packageName, conv.sourceUserId, route.routeKey
         )
         val proof = "route:" + ConversationIdentityCore.proof(salt, "route", route.routeKey)
-        val scopedKey = "${RedNoteSourceApp.SHORT_CODE}|${conv.type.name}|${conv.sourceIdentity ?: conv.title}"
+        val scopedKey = "${RedNoteSourceApp.SHORT_CODE}|${RedNoteNotificationParser.identityScope(conv.type)}|${conv.sourceIdentity ?: conv.title}"
         val titleProof = ConversationIdentityCore.proof(
             salt, "title-source", "$scopedKey|${conv.sourceIdentity.orEmpty()}"
         )

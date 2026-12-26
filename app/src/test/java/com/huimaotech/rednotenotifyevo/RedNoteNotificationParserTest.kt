@@ -188,4 +188,44 @@ class RedNoteNotificationParserTest {
         assertEquals(a, RedNoteNotificationParser.conversationNid("dm:小美"))
         assertNotEquals(a, b)
     }
+
+    @Test
+    fun unifiesDirectAndGroupChatIdentityAndKeepsGroupSticky() {
+        val groupMsg = RedNoteNotificationParser.parse(
+            title = "周末探店群",
+            content = "阿星: 这家咖啡不错",
+        ) as ParsedRedNoteNotification.GroupMessage
+        val bareMsg = RedNoteNotificationParser.parse(
+            title = "周末探店群",
+            content = "[表情]",
+        ) as ParsedRedNoteNotification.DirectMessage
+
+        val groupKey = RedNoteNotificationParser.chatConversationKey(groupMsg.groupName)
+        val bareKey = RedNoteNotificationParser.chatConversationKey(bareMsg.sender)
+        assertEquals(groupKey, bareKey)
+        assertEquals(
+            RedNoteNotificationParser.conversationNid(groupKey),
+            RedNoteNotificationParser.conversationNid(bareKey),
+        )
+        assertEquals(
+            RedNoteNotificationParser.identityScope(ConversationType.DIRECT),
+            RedNoteNotificationParser.identityScope(ConversationType.GROUP),
+        )
+        assertNotEquals(
+            RedNoteNotificationParser.identityScope(ConversationType.GROUP),
+            RedNoteNotificationParser.identityScope(ConversationType.INTERACTION),
+        )
+        assertEquals(
+            ConversationType.GROUP,
+            RedNoteNotificationParser.mergeConversationType(ConversationType.GROUP, ConversationType.DIRECT),
+        )
+        assertEquals(
+            ConversationType.GROUP,
+            RedNoteNotificationParser.mergeConversationType(ConversationType.DIRECT, ConversationType.GROUP),
+        )
+        assertEquals(
+            ConversationType.DIRECT,
+            RedNoteNotificationParser.mergeConversationType(ConversationType.UNKNOWN, ConversationType.DIRECT),
+        )
+    }
 }
