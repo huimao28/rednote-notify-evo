@@ -176,7 +176,7 @@ class RedNoteListenerService : NotificationListenerService() {
             nowMillis = SystemClock.elapsedRealtime(),
         )
         when (trigger) {
-            BubbleOpenTrigger.NONE -> Unit
+            BubbleOpenTrigger.NONE -> refreshSummaries(this, onlyIfChanged = true)
             BubbleOpenTrigger.FROM_SHADE -> {
                 val closed = closeOtherBubbles(this, keepNid = sbn.id, onlyOpened = false)
                 if (closed > 0) {
@@ -492,9 +492,11 @@ class RedNoteListenerService : NotificationListenerService() {
     ) {
         if (sbn == null) return
         if (sbn.packageName == packageName) {
-            if (sourceUserForProcessing(sbn) != null) {
+            val userId = sourceUserForProcessing(sbn)
+            if (userId != null) {
                 bubbleExclusivity.onNotificationRemoved(sbn.id)
                 if (sbn.id !in NON_CONVERSATION_NOTIFICATION_IDS) {
+                    ConversationStore.remove(sbn.id, userId)
                     refreshSummaries(this, excludeIds = setOf(sbn.id))
                 }
             }
@@ -602,7 +604,7 @@ class RedNoteListenerService : NotificationListenerService() {
                 conv.nid,
                 NotificationFactory.buildConversationNotification(context, conv, silent),
             )
-            refreshSummaries(context)
+            refreshSummaries(context, freshlyPostedIds = setOf(conv.nid))
             return true
         }
 
@@ -615,13 +617,26 @@ class RedNoteListenerService : NotificationListenerService() {
             refreshSummaries(context, excludeIds = setOf(nid))
         }
 
-        fun refreshSummaries(context: Context, excludeIds: Set<Int> = emptySet()) {
+        fun refreshSummaries(
+            context: Context,
+            excludeIds: Set<Int> = emptySet(),
+            freshlyPostedIds: Set<Int> = emptySet(),
+            onlyIfChanged: Boolean = false,
+        ) {
             val nm = notificationManager(context) ?: return
-            val summary = NotificationFactory.buildSummaryNotification(context, excludeIds)
-            if (summary != null) {
-                nm.notify(NotificationFactory.SUMMARY_ID_UNIFIED, summary)
-            } else {
-                nm.cancel(NotificationFactory.SUMMARY_ID_UNIFIED)
+            when (
+                val plan = NotificationFactory.planSummarySync(
+                    context = context,
+                    excludeIds = excludeIds,
+                    freshlyPostedIds = freshlyPostedIds,
+                    onlyIfChanged = onlyIfChanged,
+                )
+            ) {
+                is NotificationFactory.SummarySyncPlan.Post ->
+                    nm.notify(NotificationFactory.SUMMARY_ID_UNIFIED, plan.notification)
+                NotificationFactory.SummarySyncPlan.Cancel ->
+                    nm.cancel(NotificationFactory.SUMMARY_ID_UNIFIED)
+                NotificationFactory.SummarySyncPlan.NoChange -> Unit
             }
         }
 
@@ -639,6 +654,15 @@ class RedNoteListenerService : NotificationListenerService() {
             val currentUserId = CurrentUserScope.id()
             val allConvs = ConversationStore.all()
             allConvs.filter { it.sourceUserId == currentUserId }.forEach { nm.cancel(it.nid) }
+            runCatching { nm.activeNotifications?.toList().orEmpty() }
+                .getOrDefault(emptyList())
+                .filter { sbn ->
+                    sbn.id !in NON_CONVERSATION_NOTIFICATION_IDS &&
+                        sbn.notification?.group == NotificationFactory.GROUP_UNIFIED
+                }
+                .forEach { sbn ->
+                    if (sbn.tag != null) nm.cancel(sbn.tag, sbn.id) else nm.cancel(sbn.id)
+                }
             bubbleExclusivity.clear()
             ConversationShortcuts.removeAll(context, allConvs)
             nm.cancel(NotificationFactory.SUMMARY_ID_UNIFIED)

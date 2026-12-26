@@ -100,4 +100,111 @@ class UnifiedConversationFoldingPolicyTest {
         assertTrue(ConversationChannelPolicy.shouldUpdateName("旧昵称", "新备注"))
         assertFalse(ConversationChannelPolicy.shouldUpdateName("新备注", "新备注"))
     }
+
+    @Test fun `freshlyPostedIds overrides stale bubble suppression during async repost`() {
+        val convA = Conversation(nid = 101, sourceUserId = 0).apply {
+            title = "群聊A"
+            type = ConversationType.GROUP
+            notificationPostTime = 300L
+            messages.add(ChatMessage("新消息", "成员", 300L))
+        }
+        val convB = Conversation(nid = 102, sourceUserId = 0).apply {
+            title = "好友B"
+            type = ConversationType.DIRECT
+            notificationPostTime = 200L
+            messages.add(ChatMessage("在吗", "好友B", 200L))
+        }
+        val staleShade = listOf(
+            UnifiedConversationFoldingPolicy.ActiveShadeEntry(
+                id = 101,
+                groupKey = UnifiedConversationFoldingPolicy.GROUP_KEY,
+                isGroupSummary = false,
+                isBubbleSuppressed = true,
+                title = "群聊A",
+                lastMessage = "旧消息",
+                postTime = 100L,
+            ),
+            UnifiedConversationFoldingPolicy.ActiveShadeEntry(
+                id = 102,
+                groupKey = UnifiedConversationFoldingPolicy.GROUP_KEY,
+                isGroupSummary = false,
+                isBubbleSuppressed = false,
+                title = "好友B",
+                lastMessage = "在吗",
+                postTime = 200L,
+            ),
+        )
+        val withoutOverride = UnifiedConversationFoldingPolicy.evaluate(
+            UnifiedConversationFoldingPolicy.mergeWithActiveShade(
+                conversations = listOf(convA, convB),
+                activeShade = staleShade,
+                ignoredIds = setOf(UnifiedConversationFoldingPolicy.SUMMARY_ID),
+            )
+        )
+        assertFalse(withoutOverride.showSummary)
+
+        val withOverride = UnifiedConversationFoldingPolicy.evaluate(
+            UnifiedConversationFoldingPolicy.mergeWithActiveShade(
+                conversations = listOf(convA, convB),
+                activeShade = staleShade,
+                ignoredIds = setOf(UnifiedConversationFoldingPolicy.SUMMARY_ID),
+                freshlyPostedIds = setOf(101),
+            )
+        )
+        assertTrue(withOverride.showSummary)
+        assertEquals(2, withOverride.totalCount)
+    }
+
+    @Test fun `shouldUpdateSummary detects missing, matching, stale, and unneeded summaries`() {
+        val twoResult = UnifiedConversationFoldingPolicy.evaluate(listOf(entry(1), entry(2)))
+        val oneResult = UnifiedConversationFoldingPolicy.evaluate(listOf(entry(1)))
+
+        assertTrue(
+            UnifiedConversationFoldingPolicy.shouldUpdateSummary(
+                activeShade = emptyList(),
+                result = twoResult,
+                summaryText = "2 个会话有新消息",
+            )
+        )
+
+        val existingTwoSummary = listOf(
+            UnifiedConversationFoldingPolicy.ActiveShadeEntry(
+                id = UnifiedConversationFoldingPolicy.SUMMARY_ID,
+                groupKey = UnifiedConversationFoldingPolicy.GROUP_KEY,
+                isGroupSummary = true,
+                isBubbleSuppressed = false,
+                title = "小红书通知进化",
+                lastMessage = "2 个会话有新消息",
+                postTime = 200L,
+            )
+        )
+        assertFalse(
+            UnifiedConversationFoldingPolicy.shouldUpdateSummary(
+                activeShade = existingTwoSummary,
+                result = twoResult,
+                summaryText = "2 个会话有新消息",
+            )
+        )
+        assertTrue(
+            UnifiedConversationFoldingPolicy.shouldUpdateSummary(
+                activeShade = existingTwoSummary,
+                result = UnifiedConversationFoldingPolicy.evaluate(listOf(entry(1), entry(2), entry(3))),
+                summaryText = "3 个会话有新消息",
+            )
+        )
+        assertTrue(
+            UnifiedConversationFoldingPolicy.shouldUpdateSummary(
+                activeShade = existingTwoSummary,
+                result = oneResult,
+                summaryText = "1 个会话有新消息",
+            )
+        )
+        assertFalse(
+            UnifiedConversationFoldingPolicy.shouldUpdateSummary(
+                activeShade = emptyList(),
+                result = oneResult,
+                summaryText = "1 个会话有新消息",
+            )
+        )
+    }
 }

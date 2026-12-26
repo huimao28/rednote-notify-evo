@@ -42,11 +42,12 @@ object UnifiedConversationFoldingPolicy {
         conversations: List<Conversation>,
         activeShade: List<ActiveShadeEntry>,
         ignoredIds: Set<Int>,
+        freshlyPostedIds: Set<Int> = emptySet(),
     ): List<Entry> {
         val convById = conversations.associateBy { it.nid }
         val suppressedIds = activeShade
             .asSequence()
-            .filter { it.isBubbleSuppressed }
+            .filter { it.isBubbleSuppressed && it.id !in freshlyPostedIds }
             .map { it.id }
             .toSet()
         val merged = LinkedHashMap<Int, Entry>()
@@ -62,7 +63,8 @@ object UnifiedConversationFoldingPolicy {
             )
         }
         for (shade in activeShade) {
-            if (shade.id in ignoredIds || shade.isGroupSummary || shade.isBubbleSuppressed) continue
+            if (shade.id in ignoredIds || shade.isGroupSummary) continue
+            if (shade.isBubbleSuppressed && shade.id !in freshlyPostedIds) continue
             if (shade.groupKey != GROUP_KEY) continue
             if (shade.id in merged) continue
             val conv = convById[shade.id]
@@ -75,6 +77,20 @@ object UnifiedConversationFoldingPolicy {
             )
         }
         return merged.values.toList()
+    }
+
+    fun shouldUpdateSummary(
+        activeShade: List<ActiveShadeEntry>,
+        result: Result,
+        summaryText: String,
+        summaryId: Int = SUMMARY_ID,
+    ): Boolean {
+        val existingSummary = activeShade.firstOrNull { it.id == summaryId && it.isGroupSummary }
+        return if (result.showSummary) {
+            existingSummary == null || existingSummary.lastMessage != summaryText
+        } else {
+            existingSummary != null
+        }
     }
 
     fun fromConversations(conversations: List<Conversation>): Result = evaluate(
