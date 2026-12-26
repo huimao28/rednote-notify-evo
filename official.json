@@ -1,20 +1,20 @@
 {
-  "tag_name": "v1.0.12",
-  "name": "小红书通知进化 v1.0.12",
-  "body": "# v1.0.12\n\n## 修复隐式深链气泡打开首页而非对应会话\n\n- **支持隐式深链 Activity 解析**：小红书部分通知学习回调为隐式深链 Intent（`comp=null`、`ACTION_VIEW` + `data` URI）；此前会错误回退绑定至启动页 Activity，导致气泡无法直达对应会话。现改为通过 `PackageManager.queryIntentActivities` 解析小红书包内真正处理该深链的公开 Activity 并直接绑定。\n- **自动原地升级旧版 Shortcut**：将直达路由版本升级为 `v2`，升级安装后收到消息时自动重解析并修复旧版误绑至启动页的深链 Shortcut（保留原会话 ID 与气泡权限，无需手动清除学习结果）。\n- **深链稳定身份去噪与诊断增强**：计算稳定会话 ID 时自动忽略 `msg_id` 等瞬态查询参数（跳转仍完整保留原 URI），并在诊断中心回调结构中补充脱敏的 `pkg`、`scheme` 与 `resolved` 目标 Activity 信息。\n",
-  "html_url": "https://github.com/huimao28/rednote-notify-evo/releases/tag/v1.0.12",
+  "tag_name": "v1.0.13",
+  "name": "小红书通知进化 v1.0.13",
+  "body": "# v1.0.13\n\n## 修复 2 个及以上会话在通知栏偶发不折叠\n\n- **消除异步状态竞态与自动折叠自愈**：解决会话刚收到新消息重新发布时，系统 `activeNotifications` 短暂残留旧气泡隐藏状态（`isBubbleSuppressed`）导致误取消折叠摘要的问题；在本应用通知落地及气泡收起回到通知栏后自动按需补发/更新折叠摘要。\n- **同步清理已消费会话与摘要渠道兜底**：点击或移除进化通知时同步清理内存活跃会话记录，清空时基于最新通知栏快照统一刷新摘要；当默认摘要渠道被系统禁用时自动回退到可用渠道，避免整组通知失去折叠摘要。\n",
+  "html_url": "https://github.com/huimao28/rednote-notify-evo/releases/tag/v1.0.13",
   "prerelease": false,
-  "created_at": "2026-12-26T09:37:11Z",
+  "created_at": "2026-12-26T16:40:18Z",
   "assets": [
     {
-      "browser_download_url": "https://github.com/huimao28/rednote-notify-evo/releases/download/v1.0.12/app-release.apk",
+      "browser_download_url": "https://github.com/huimao28/rednote-notify-evo/releases/download/v1.0.13/app-release.apk",
       "content_type": "application/vnd.android.package-archive",
-      "created_at": "2026-12-26T09:41:16Z",
-      "id": 945624625,
+      "created_at": "2026-12-26T16:45:37Z",
+      "id": 947508125,
       "name": "app-release.apk",
       "size": 2375883,
       "state": "uploaded",
-      "url": "https://api.github.com/repos/huimao28/rednote-notify-evo/releases/assets/945624625"
+      "url": "https://api.github.com/repos/huimao28/rednote-notify-evo/releases/assets/947508125"
     }
   ]
 }
