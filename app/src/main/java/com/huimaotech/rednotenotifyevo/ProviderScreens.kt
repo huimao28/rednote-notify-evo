@@ -25,7 +25,6 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import java.util.UUID
 
 object ProviderUiPolicy {
     fun preset(kind: AiProviderKind) = AiProviderPreset.entries.first { it.name == kind.name }
@@ -148,24 +147,135 @@ private fun appendV1For(baseUrl: String): Boolean {
     return !(raw.endsWith("/v1") || raw.endsWith("/v3") || raw.endsWith("/v4"))
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
-@Composable fun ProviderListScreen(state: AiUiState, onBack: () -> Unit, onAdd: () -> Unit, onEdit: (String) -> Unit, actions: AiInterfaceActions) {
-    val defaultProvider = state.providers.firstOrNull { it.id == state.config.providerId }
-    var tab by rememberSaveable { mutableIntStateOf(if (defaultProvider == null || defaultProvider.entity.kind == AiProviderKind.OFFICIAL) 0 else 1) }
+private fun uniqueProviderName(base: String, existing: List<AiProvider>): String {
+    val names = existing.map { it.displayName }.toSet()
+    if (base !in names) return base
+    var index = 2
+    while ("$base $index" in names) index++
+    return "$base $index"
+}
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable fun ProviderListScreen(state: AiUiState, onBack: () -> Unit, onAdd: () -> Unit, onEdit: (String) -> Unit, onSetDefaultProvider: (String) -> Unit) {
+    Scaffold(topBar = { TopAppBar(title = { Text("AI 接口配置") }, navigationIcon = { Back(onBack) }) }) { p ->
+        LazyColumn(
+            Modifier.fillMaxSize().padding(p),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            item {
+                Text(
+                    "点左侧进入 Provider 设置，点右侧设为默认 Provider；模型在 AI 助手主界面选择。",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            item {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("Provider 管理（选择默认 Provider）", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    TextButton(onClick = onAdd) {
+                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("新增 Provider")
+                    }
+                }
+            }
+            state.providerOperationMessage?.let { message ->
+                item {
+                    Text(message, color = if (state.providerOperationError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+                }
+            }
+            if (state.providers.isEmpty()) {
+                item { Card { Text("尚无 Provider。点「新增 Provider」添加官方中转或自备 Key。", Modifier.padding(20.dp)) } }
+            }
+            items(state.providers, key = { it.id }) { provider ->
+                val isDefault = provider.id == state.config.providerId
+                Card(Modifier.fillMaxWidth()) {
+                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
+                        // Left: open this Provider's settings.
+                        Column(
+                            Modifier.weight(1f).clickable { onEdit(provider.id) }
+                                .semantics { role = Role.Button }
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(provider.displayName, style = MaterialTheme.typography.titleMedium)
+                            Text(provider.endpointHost ?: "端点无效", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("${ProviderUiPolicy.keyStatusLabel(provider)} · ${provider.models.size} 个模型", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        VerticalDivider(Modifier.fillMaxHeight().padding(vertical = 12.dp))
+                        // Right: choose as default Provider.
+                        Column(
+                            Modifier.width(76.dp).fillMaxHeight()
+                                .clickable(enabled = !isDefault && !state.providerOperationRunning) { onSetDefaultProvider(provider.id) }
+                                .semantics { role = Role.Button }
+                                .padding(vertical = 14.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            Icon(
+                                if (isDefault) Icons.Default.CheckCircle else Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = if (isDefault) "默认 Provider" else "设为默认 Provider",
+                                tint = if (isDefault) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                if (isDefault) "默认" else "设默认",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (isDefault) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+            item {
+                Text(
+                    "提问时仅附带你所选会话的消息记录预览，确认后才联网发送；绝不附带任何密码与凭证。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Adding a Provider: official/self-hosted relay or bring-your-own-key (BYOK).
+ * This dual-page form only appears here; the Provider list stays a plain list.
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable fun AddProviderScreen(state: AiUiState, onBack: () -> Unit, actions: AiInterfaceActions) {
     val officialProvider = state.providers.firstOrNull { it.entity.kind == AiProviderKind.OFFICIAL }
+    // Official relay is a singleton: if it already exists, default to BYOK for a genuinely new Provider.
+    var tab by rememberSaveable { mutableIntStateOf(if (officialProvider == null) 0 else 1) }
     var officialBase by rememberSaveable(officialProvider?.id) { mutableStateOf(displayBaseUrl(officialProvider, AiProviderPreset.OFFICIAL)) }
     var officialKey by remember { mutableStateOf("") }
 
-    val initialByokKind = defaultProvider?.entity?.kind?.takeIf { it in ByokPresetKinds } ?: AiProviderKind.DEEPSEEK
-    var byokKind by rememberSaveable { mutableStateOf(initialByokKind) }
-    val byokProvider = state.providers.firstOrNull { it.entity.kind == byokKind }
-    var byokBase by rememberSaveable(byokKind, byokProvider?.id) {
-        mutableStateOf(displayBaseUrl(byokProvider, ProviderUiPolicy.preset(byokKind)))
+    var byokKind by rememberSaveable { mutableStateOf(AiProviderKind.DEEPSEEK) }
+    var byokBase by rememberSaveable(byokKind) {
+        mutableStateOf(displayBaseUrl(null, ProviderUiPolicy.preset(byokKind)))
     }
     var byokKey by remember(byokKind) { mutableStateOf("") }
 
-    Scaffold(topBar = { TopAppBar(title = { Text("AI 接口配置") }, navigationIcon = { Back(onBack) }) }) { p ->
+    // After a successful save, return to the Provider list; on failure stay and show the message.
+    var awaitingSave by rememberSaveable { mutableStateOf(false) }
+    var sawRunning by rememberSaveable { mutableStateOf(false) }
+    var baselineMessage by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(state.providerOperationRunning, state.providerOperationMessage) {
+        if (awaitingSave && state.providerOperationRunning) sawRunning = true
+        val message = state.providerOperationMessage
+        if (awaitingSave && !state.providerOperationRunning && message != null && (sawRunning || message != baselineMessage)) {
+            awaitingSave = false
+            sawRunning = false
+            if (!state.providerOperationError) onBack()
+        }
+    }
+    fun beginSave() {
+        baselineMessage = state.providerOperationMessage
+        sawRunning = false
+        awaitingSave = true
+    }
+
+    Scaffold(topBar = { TopAppBar(title = { Text("新增 Provider") }, navigationIcon = { Back(onBack) }) }) { p ->
         LazyColumn(
             Modifier.fillMaxSize().padding(p),
             contentPadding = PaddingValues(16.dp),
@@ -197,7 +307,11 @@ private fun appendV1For(baseUrl: String): Boolean {
             if (tab == 0) {
                 item {
                     Text(
-                        "已内置官方中转（仅开放硅基流动免费模型），保存后设为默认 Provider，模型在 AI 助手主界面选择；也可覆盖为自建中转。",
+                        if (officialProvider == null) {
+                            "已内置官方中转（仅开放硅基流动免费模型），保存后设为默认 Provider，模型在 AI 助手主界面选择；也可覆盖为自建中转。"
+                        } else {
+                            "官方中转已存在，保存将更新它并设为默认 Provider，模型在 AI 助手主界面选择；也可覆盖为自建中转。"
+                        },
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }
@@ -234,6 +348,7 @@ private fun appendV1For(baseUrl: String): Boolean {
                                 apiMode = AiApiMode.CHAT_COMPLETIONS,
                                 enabled = true,
                             )
+                            beginSave()
                             actions.save(entity.copy(modelId = OfficialAiRelay.MODELS.first().id), officialKey.toCharArray())
                             officialKey = ""
                         },
@@ -266,31 +381,29 @@ private fun appendV1For(baseUrl: String): Boolean {
                     Spacer(Modifier.height(6.dp))
                     OutlinedTextField(
                         byokKey, { byokKey = it },
-                        placeholder = { Text(if (byokProvider?.hasApiKey == true) "已配置，留空保留" else "sk-…") },
+                        placeholder = { Text("sk-…") },
                         visualTransformation = PasswordVisualTransformation(),
                         singleLine = true, modifier = Modifier.fillMaxWidth(),
                     )
                 }
-                item { Text("保存后将自动获取可用模型，模型在 AI 助手主界面选择。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                item { Text("保存后将自动获取可用模型并设为默认 Provider，模型在 AI 助手主界面选择。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 item {
                     Button(
                         onClick = {
                             val preset = ProviderUiPolicy.preset(byokKind)
                             val now = System.currentTimeMillis()
-                            val entity = (byokProvider?.entity ?: AiProviderEntity(
-                                displayName = preset.label,
+                            val entity = AiProviderEntity(
+                                displayName = uniqueProviderName(preset.label, state.providers),
                                 kind = byokKind,
                                 baseUrl = byokBase.trim(),
+                                modelId = preset.model,
                                 createdAt = now, updatedAt = now, sortOrder = state.providers.size,
-                            )).copy(
-                                displayName = preset.label,
-                                kind = byokKind,
-                                baseUrl = byokBase.trim(),
-                                appendV1 = appendV1For(byokBase),
                                 apiMode = preset.defaultMode,
+                                appendV1 = appendV1For(byokBase),
                                 enabled = true,
                             )
-                            actions.save(entity.copy(modelId = entity.modelId.ifBlank { preset.model }), byokKey.toCharArray())
+                            beginSave()
+                            actions.save(entity, byokKey.toCharArray())
                             byokKey = ""
                         },
                         enabled = !state.providerOperationRunning && byokBase.isNotBlank(),
@@ -309,64 +422,9 @@ private fun appendV1For(baseUrl: String): Boolean {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            item {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("Provider 管理（选择默认 Provider）", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    TextButton(onClick = onAdd) { Text("新增 Provider") }
-                }
-            }
-            if (state.providers.isEmpty()) {
-                item { Card { Text("尚无 Provider。保存上方配置即可开始。", Modifier.padding(20.dp)) } }
-            }
-            items(state.providers, key = { it.id }) { provider ->
-                val isDefault = provider.id == state.config.providerId
-                Card(Modifier.fillMaxWidth()) {
-                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
-                        // Left: open this Provider's settings.
-                        Column(
-                            Modifier.weight(1f).clickable { onEdit(provider.id) }
-                                .semantics { role = Role.Button }
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                        ) {
-                            Text(provider.displayName, style = MaterialTheme.typography.titleMedium)
-                            Text(provider.endpointHost ?: "端点无效", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text("${ProviderUiPolicy.keyStatusLabel(provider)} · ${provider.models.size} 个模型", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        VerticalDivider(Modifier.fillMaxHeight().padding(vertical = 12.dp))
-                        // Right: choose as default Provider.
-                        Column(
-                            Modifier.width(76.dp).fillMaxHeight()
-                                .clickable(enabled = !isDefault && !state.providerOperationRunning) { actions.setDefaultProvider(provider.id) }
-                                .semantics { role = Role.Button }
-                                .padding(vertical = 14.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
-                        ) {
-                            Icon(
-                                if (isDefault) Icons.Default.CheckCircle else Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                contentDescription = if (isDefault) "默认 Provider" else "设为默认 Provider",
-                                tint = if (isDefault) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Text(
-                                if (isDefault) "默认" else "设默认",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = if (isDefault) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
-            }
         }
     }
 }
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable fun AddProviderChooseScreen(onBack:()->Unit,onChoose:(AiProviderKind)->Unit){ Scaffold(topBar={TopAppBar(title={Text("新增 Provider")},navigationIcon={Back(onBack)})}){p-> LazyColumn(Modifier.fillMaxSize().padding(p),contentPadding=PaddingValues(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
-    item{Text("选择类型",style=MaterialTheme.typography.headlineSmall)}
-    items(AiProviderKind.entries){kind->val preset=ProviderUiPolicy.preset(kind);Card(Modifier.fillMaxWidth().clickable{onChoose(kind)}){ListItem(headlineContent={Text(preset.label)},supportingContent={Text(when(kind){AiProviderKind.OFFICIAL->"免 Key 开箱即用 · 仅开放硅基流动免费模型";AiProviderKind.CUSTOM->"自定义 OpenAI-compatible 端点";else->preset.baseUrl})})}}
-    item{Text("官方中转免配 Key；自备 API Key 仅加密保存在本机，不支持 OAuth。",style=MaterialTheme.typography.bodySmall)}
-} } }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable fun ProviderEditorScreen(state:AiUiState,id:String?,presetName:String?,actions:ProviderEditorActions,onBack:()->Unit,onModels:(String)->Unit,onTest:(String?)->Unit){
@@ -416,5 +474,5 @@ data class ProviderEditorActions(val save:(AiProviderEntity,CharArray,Boolean)->
 @Composable private fun Back(onBack:()->Unit)=IconButton(onClick=onBack,modifier=Modifier.sizeIn(minWidth=48.dp,minHeight=48.dp)){Icon(Icons.AutoMirrored.Filled.ArrowBack,"返回")}
 @Composable private fun SwitchRow(text:String,checked:Boolean,onChange:(Boolean)->Unit)=ListItem(headlineContent={Text(text)},trailingContent={Switch(checked,onChange)},colors=ListItemDefaults.colors(containerColor=androidx.compose.ui.graphics.Color.Transparent),modifier=Modifier.clickable{onChange(!checked)})
 
-@Preview(name="Phone",widthDp=412,heightDp=892,showBackground=true) @Preview(name="Tablet",widthDp=840,heightDp=900,showBackground=true) @Composable private fun ProviderPreview(){RedNoteNotifyEvoTheme(dynamicColor=false){ProviderListScreen(AiUiState(), {}, {}, {}, AiInterfaceActions(save = { _, _ -> }))}}
-@Preview(name="Dark",widthDp=412,heightDp=892,showBackground=true,uiMode=0x20) @Composable private fun ProviderDarkPreview(){RedNoteNotifyEvoTheme(dynamicColor=false){AddProviderChooseScreen({}, {})}}
+@Preview(name="Phone",widthDp=412,heightDp=892,showBackground=true) @Preview(name="Tablet",widthDp=840,heightDp=900,showBackground=true) @Composable private fun ProviderPreview(){RedNoteNotifyEvoTheme(dynamicColor=false){ProviderListScreen(AiUiState(), {}, {}, {}, {})}}
+@Preview(name="Dark",widthDp=412,heightDp=892,showBackground=true,uiMode=0x20) @Composable private fun ProviderDarkPreview(){RedNoteNotifyEvoTheme(dynamicColor=false){AddProviderScreen(AiUiState(), {}, AiInterfaceActions(save = { _, _ -> }))}}
