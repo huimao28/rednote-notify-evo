@@ -12,7 +12,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import java.nio.charset.StandardCharsets
 import java.util.UUID
 
-enum class AiProviderKind { OFFICIAL, OPENAI, DEEPSEEK, SILICONFLOW, OPENROUTER, CUSTOM }
+enum class AiProviderKind { OFFICIAL, DEEPSEEK, SILICONFLOW, ZHIPU, DOUBAO, OPENAI, OPENROUTER, CUSTOM }
 enum class AiApiMode { CHAT_COMPLETIONS, RESPONSES }
 enum class AiModelOrigin { PRESET, REMOTE, USER }
 data class OfficialFreeModelSpec(val id: String, val alias: String)
@@ -30,11 +30,13 @@ object OfficialAiRelay {
 }
 enum class AiProviderPreset(val label:String,val baseUrl:String,val appendV1:Boolean,val defaultMode:AiApiMode,val models:List<String>){
  OFFICIAL(OfficialAiRelay.DISPLAY_NAME,OfficialAiRelay.BASE_URL,true,AiApiMode.CHAT_COMPLETIONS,OfficialAiRelay.MODELS.map{it.id}),
- OPENAI("OpenAI","https://api.openai.com",true,AiApiMode.RESPONSES,listOf("gpt-5-mini","gpt-4.1-mini")),
  DEEPSEEK("DeepSeek","https://api.deepseek.com",false,AiApiMode.CHAT_COMPLETIONS,listOf("deepseek-chat","deepseek-reasoner")),
- SILICONFLOW("硅基流动（自备 Key）","https://api.siliconflow.cn",true,AiApiMode.CHAT_COMPLETIONS,listOf("Qwen/Qwen3-8B","THUDM/GLM-4-9B-0414","deepseek-ai/DeepSeek-V3.2")),
+ SILICONFLOW("硅基流动","https://api.siliconflow.cn",true,AiApiMode.CHAT_COMPLETIONS,listOf("Qwen/Qwen3-8B","THUDM/GLM-4-9B-0414","deepseek-ai/DeepSeek-V3.2")),
+ ZHIPU("智谱 BigModel","https://open.bigmodel.cn/api/paas/v4",false,AiApiMode.CHAT_COMPLETIONS,listOf("glm-4-flash")),
+ DOUBAO("豆包火山方舟","https://ark.cn-beijing.volces.com/api/v3",false,AiApiMode.CHAT_COMPLETIONS,listOf("ep-请填写你的接入点ID")),
+ OPENAI("OpenAI","https://api.openai.com",true,AiApiMode.RESPONSES,listOf("gpt-5-mini","gpt-4.1-mini")),
  OPENROUTER("OpenRouter","https://openrouter.ai/api",true,AiApiMode.CHAT_COMPLETIONS,listOf("openai/gpt-5-mini","anthropic/claude-sonnet-4.5")),
- CUSTOM("自定义 OpenAI-compatible","",true,AiApiMode.CHAT_COMPLETIONS,emptyList());
+ CUSTOM("自定义兼容接口","",true,AiApiMode.CHAT_COMPLETIONS,emptyList());
  val endpoint get()=AiEndpointResolver.resolve(baseUrl,appendV1,defaultMode)
  val model get()=models.firstOrNull().orEmpty()
 }

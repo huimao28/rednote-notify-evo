@@ -98,7 +98,7 @@ object ProviderUiPolicy {
                     shape = CircleShape,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 ) {
-                    Text("管理 AI Provider")
+                    Text("AI 接口配置")
                 }
             }
         }
@@ -106,24 +106,245 @@ object ProviderUiPolicy {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable fun ProviderListScreen(state: AiUiState, onBack:()->Unit, onAdd:()->Unit, onEdit:(String)->Unit) {
-    Scaffold(topBar={ TopAppBar(title={Text("AI Provider")},navigationIcon={Back(onBack)}) }, floatingActionButton={FloatingActionButton(onClick=onAdd){Icon(Icons.Default.Add,"新增 Provider")}}) { p ->
-        BoxWithConstraints(Modifier.fillMaxSize().padding(p)) {
-            val wide=maxWidth>=720.dp
-            Row(Modifier.fillMaxSize()) {
-                ProviderList(state, onEdit, Modifier.weight(if(wide) .44f else 1f))
-                if(wide) { VerticalDivider(); Box(Modifier.weight(.56f).fillMaxHeight().padding(24.dp)){ Text("选择 Provider 查看详情，或新增 Provider",style=MaterialTheme.typography.titleLarge) } }
-            }
-        }
+data class AiInterfaceActions(val save: (AiProviderEntity, CharArray, String) -> Unit)
+
+private val ByokPresetKinds = listOf(
+    AiProviderKind.DEEPSEEK, AiProviderKind.SILICONFLOW, AiProviderKind.ZHIPU,
+    AiProviderKind.DOUBAO, AiProviderKind.OPENAI, AiProviderKind.CUSTOM,
+)
+
+private fun byokHint(kind: AiProviderKind): String = when (kind) {
+    AiProviderKind.DEEPSEEK -> "也支持 deepseek-reasoner（深度思考）"
+    AiProviderKind.SILICONFLOW -> "新用户有免费额度，支持 Qwen / DeepSeek 等模型"
+    AiProviderKind.ZHIPU -> "glm-4-flash 免费可用"
+    AiProviderKind.DOUBAO -> "Model 填火山方舟推理接入点 ID"
+    AiProviderKind.OPENAI -> "标准 OpenAI 接口"
+    else -> "任意兼容 /chat/completions 的中转或本地服务"
+}
+
+private fun displayBaseUrl(provider: AiProvider?, preset: AiProviderPreset): String {
+    val raw = provider?.entity?.baseUrl?.takeIf { it.isNotBlank() } ?: preset.baseUrl
+    if (raw.isBlank()) return raw
+    val append = provider?.entity?.appendV1 ?: preset.appendV1
+    return when {
+        raw.endsWith("/v1") || raw.endsWith("/v3") || raw.endsWith("/v4") -> raw
+        append || preset == AiProviderPreset.DEEPSEEK -> "$raw/v1"
+        else -> raw
     }
 }
-@Composable private fun ProviderList(state:AiUiState,onEdit:(String)->Unit,modifier:Modifier=Modifier){
-    LazyColumn(modifier,contentPadding=PaddingValues(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
-        if(state.providers.isEmpty()) item { Card{Text("尚无 Provider。点击新增开始配置。",Modifier.padding(20.dp))} }
-        items(state.providers,key={it.id}){ provider -> Card(Modifier.fillMaxWidth().clickable{onEdit(provider.id)}.semantics{role=Role.Button}){
-            ListItem(headlineContent={Text(provider.displayName)},supportingContent={Text("${provider.endpointHost ?: "端点无效"}\n${ProviderUiPolicy.keyStatusLabel(provider)} · ${if(provider.enabled)"已启用" else "已停用"}")},trailingContent={if(provider.id==state.config.providerId) AssistChip(onClick={},label={Text("默认")})})
-        }}
+
+private fun appendV1For(baseUrl: String): Boolean {
+    val raw = baseUrl.trim().trimEnd('/')
+    return !(raw.endsWith("/v1") || raw.endsWith("/v3") || raw.endsWith("/v4"))
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable fun ProviderListScreen(state: AiUiState, onBack: () -> Unit, onAdd: () -> Unit, onEdit: (String) -> Unit, actions: AiInterfaceActions) {
+    val defaultProvider = state.providers.firstOrNull { it.id == state.config.providerId }
+    var tab by rememberSaveable { mutableIntStateOf(if (defaultProvider == null || defaultProvider.entity.kind == AiProviderKind.OFFICIAL) 0 else 1) }
+
+    val officialProvider = state.providers.firstOrNull { it.entity.kind == AiProviderKind.OFFICIAL }
+    var officialBase by rememberSaveable(officialProvider?.id) { mutableStateOf(displayBaseUrl(officialProvider, AiProviderPreset.OFFICIAL)) }
+    var officialModel by rememberSaveable(officialProvider?.id) {
+        mutableStateOf(officialProvider?.modelId?.takeIf { it.isNotBlank() } ?: OfficialAiRelay.MODELS.first().id)
+    }
+    var officialKey by remember { mutableStateOf("") }
+
+    val initialByokKind = defaultProvider?.entity?.kind?.takeIf { it in ByokPresetKinds } ?: AiProviderKind.DEEPSEEK
+    var byokKind by rememberSaveable { mutableStateOf(initialByokKind) }
+    val byokProvider = state.providers.firstOrNull { it.entity.kind == byokKind }
+    var byokBase by rememberSaveable(byokKind, byokProvider?.id) {
+        mutableStateOf(displayBaseUrl(byokProvider, ProviderUiPolicy.preset(byokKind)))
+    }
+    var byokModel by rememberSaveable(byokKind, byokProvider?.id) {
+        mutableStateOf(byokProvider?.modelId?.takeIf { it.isNotBlank() } ?: ProviderUiPolicy.preset(byokKind).model)
+    }
+    var byokKey by remember(byokKind) { mutableStateOf("") }
+
+    Scaffold(topBar = { TopAppBar(title = { Text("AI 接口配置") }, navigationIcon = { Back(onBack) }) }) { p ->
+        LazyColumn(
+            Modifier.fillMaxSize().padding(p),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            item {
+                Text(
+                    "支持官方中转与自备 OpenAI 兼容 Key（密钥仅存本机加密存储）",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            item {
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    SegmentedButton(
+                        selected = tab == 0,
+                        onClick = { tab = 0 },
+                        shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                        modifier = Modifier.weight(1f),
+                    ) { Text("官方 / 自建中转") }
+                    SegmentedButton(
+                        selected = tab == 1,
+                        onClick = { tab = 1 },
+                        shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                        modifier = Modifier.weight(1f),
+                    ) { Text("自备 Key (BYOK)") }
+                }
+            }
+            if (tab == 0) {
+                item {
+                    Text(
+                        "已内置官方中转（仅开放硅基流动免费模型），直接选择模型即可开聊，也可覆盖为自建中转。",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+                item { Text("官方免费模型（硅基流动）", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold) }
+                item {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OfficialAiRelay.MODELS.forEach { spec ->
+                            FilterChip(
+                                selected = officialModel == spec.id,
+                                onClick = { officialModel = spec.id },
+                                label = { Text(spec.alias) },
+                            )
+                        }
+                    }
+                }
+                item {
+                    Text("中转 Base URL（OpenAI 兼容 /v1）", style = MaterialTheme.typography.titleSmall)
+                    Spacer(Modifier.height(6.dp))
+                    OutlinedTextField(officialBase, { officialBase = it }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                }
+                item {
+                    Text("中转令牌 / Key（官方中转留空即可）", style = MaterialTheme.typography.titleSmall)
+                    Spacer(Modifier.height(6.dp))
+                    OutlinedTextField(
+                        officialKey, { officialKey = it },
+                        placeholder = { Text(if (officialProvider?.hasApiKey == true) "已填令牌，留空保留" else "官方中转免填，自建中转可填令牌") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true, modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                item {
+                    Text("模型名称", style = MaterialTheme.typography.titleSmall)
+                    Spacer(Modifier.height(6.dp))
+                    OutlinedTextField(officialModel, { officialModel = it }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                }
+                item {
+                    Button(
+                        onClick = {
+                            val now = System.currentTimeMillis()
+                            val entity = (officialProvider?.entity ?: AiProviderEntity(
+                                id = AiProviderIds.OFFICIAL_FREE,
+                                displayName = OfficialAiRelay.DISPLAY_NAME,
+                                kind = AiProviderKind.OFFICIAL,
+                                baseUrl = officialBase.trim(),
+                                createdAt = now, updatedAt = now, sortOrder = -1,
+                            )).copy(
+                                displayName = OfficialAiRelay.DISPLAY_NAME,
+                                kind = AiProviderKind.OFFICIAL,
+                                baseUrl = officialBase.trim(),
+                                appendV1 = appendV1For(officialBase),
+                                apiMode = AiApiMode.CHAT_COMPLETIONS,
+                                enabled = true,
+                            )
+                            actions.save(entity, officialKey.toCharArray(), officialModel.trim())
+                            officialKey = ""
+                        },
+                        enabled = !state.providerOperationRunning && officialBase.isNotBlank() && officialModel.isNotBlank(),
+                        shape = CircleShape,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                    ) { Text(if (state.providerOperationRunning) "保存中…" else "保存配置") }
+                }
+            } else {
+                item { Text("快捷平台预设", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold) }
+                item {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ByokPresetKinds.forEach { kind ->
+                            FilterChip(
+                                selected = byokKind == kind,
+                                onClick = { byokKind = kind },
+                                label = { Text(ProviderUiPolicy.preset(kind).label) },
+                            )
+                        }
+                    }
+                }
+                item { Text(byokHint(byokKind), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                item {
+                    Text("API Base URL", style = MaterialTheme.typography.titleSmall)
+                    Spacer(Modifier.height(6.dp))
+                    OutlinedTextField(byokBase, { byokBase = it }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                }
+                item {
+                    Text("API Key（仅加密存于本机）", style = MaterialTheme.typography.titleSmall)
+                    Spacer(Modifier.height(6.dp))
+                    OutlinedTextField(
+                        byokKey, { byokKey = it },
+                        placeholder = { Text(if (byokProvider?.hasApiKey == true) "已配置，留空保留" else "sk-…") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true, modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                item {
+                    Text("模型名称（Model）", style = MaterialTheme.typography.titleSmall)
+                    Spacer(Modifier.height(6.dp))
+                    OutlinedTextField(byokModel, { byokModel = it }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                }
+                item {
+                    Button(
+                        onClick = {
+                            val preset = ProviderUiPolicy.preset(byokKind)
+                            val now = System.currentTimeMillis()
+                            val entity = (byokProvider?.entity ?: AiProviderEntity(
+                                displayName = preset.label,
+                                kind = byokKind,
+                                baseUrl = byokBase.trim(),
+                                createdAt = now, updatedAt = now, sortOrder = state.providers.size,
+                            )).copy(
+                                displayName = preset.label,
+                                kind = byokKind,
+                                baseUrl = byokBase.trim(),
+                                appendV1 = appendV1For(byokBase),
+                                apiMode = preset.defaultMode,
+                                enabled = true,
+                            )
+                            actions.save(entity, byokKey.toCharArray(), byokModel.trim())
+                            byokKey = ""
+                        },
+                        enabled = !state.providerOperationRunning && byokBase.isNotBlank() && byokModel.isNotBlank(),
+                        shape = CircleShape,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                    ) { Text(if (state.providerOperationRunning) "保存中…" else "保存配置") }
+                }
+            }
+            item {
+                state.providerOperationMessage?.let {
+                    Text(it, color = if (state.providerOperationError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+                }
+                Text(
+                    "提问时仅附带你所选会话的消息记录预览，确认后才联网发送；绝不附带任何密码与凭证。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            item {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("高级管理", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    TextButton(onClick = onAdd) { Text("新增 Provider") }
+                }
+            }
+            if (state.providers.isEmpty()) {
+                item { Card { Text("尚无 Provider。保存上方配置即可开始。", Modifier.padding(20.dp)) } }
+            }
+            items(state.providers, key = { it.id }) { provider ->
+                Card(Modifier.fillMaxWidth().clickable { onEdit(provider.id) }.semantics { role = Role.Button }) {
+                    ListItem(
+                        headlineContent = { Text(provider.displayName) },
+                        supportingContent = { Text("${provider.endpointHost ?: "端点无效"}\n${ProviderUiPolicy.keyStatusLabel(provider)} · ${if (provider.enabled) "已启用" else "已停用"}") },
+                        trailingContent = { if (provider.id == state.config.providerId) AssistChip(onClick = {}, label = { Text("默认") }) },
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -181,5 +402,5 @@ data class ProviderEditorActions(val save:(AiProviderEntity,CharArray,Boolean)->
 @Composable private fun Back(onBack:()->Unit)=IconButton(onClick=onBack,modifier=Modifier.sizeIn(minWidth=48.dp,minHeight=48.dp)){Icon(Icons.AutoMirrored.Filled.ArrowBack,"返回")}
 @Composable private fun SwitchRow(text:String,checked:Boolean,onChange:(Boolean)->Unit)=ListItem(headlineContent={Text(text)},trailingContent={Switch(checked,onChange)},modifier=Modifier.clickable{onChange(!checked)})
 
-@Preview(name="Phone",widthDp=412,heightDp=892,showBackground=true) @Preview(name="Tablet",widthDp=840,heightDp=900,showBackground=true) @Composable private fun ProviderPreview(){RedNoteNotifyEvoTheme(dynamicColor=false){ProviderListScreen(AiUiState(),{}, {}, {})}}
+@Preview(name="Phone",widthDp=412,heightDp=892,showBackground=true) @Preview(name="Tablet",widthDp=840,heightDp=900,showBackground=true) @Composable private fun ProviderPreview(){RedNoteNotifyEvoTheme(dynamicColor=false){ProviderListScreen(AiUiState(), {}, {}, {}, AiInterfaceActions { _, _, _ -> })}}
 @Preview(name="Dark",widthDp=412,heightDp=892,showBackground=true,uiMode=0x20) @Composable private fun ProviderDarkPreview(){RedNoteNotifyEvoTheme(dynamicColor=false){AddProviderChooseScreen({}, {})}}

@@ -70,6 +70,20 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun saveAiInterface(entity: AiProviderEntity, apiKey: CharArray, modelId: String) {
+        val ownedKey = apiKey.copyOf()
+        apiKey.fill('\u0000')
+        providerWrite("AI 接口配置已保存") {
+            try {
+                require(modelId.isNotBlank()) { "模型名称不能为空" }
+                AiProviderStore.save(app, entity.copy(modelId = modelId.trim()), ownedKey.takeIf { it.isNotEmpty() }, makeDefault = true, s = secrets).getOrThrow()
+                val withModel = AiProviderStore.addModel(app, entity.id, modelId, null, s = secrets)
+                val entry = withModel.providers.first { it.id == entity.id }.models.first { it.modelId == modelId.trim() }
+                AiProviderStore.setDefaultModel(app, entity.id, entry.id, secrets)
+            } finally { ownedKey.fill('\u0000') }
+        }
+    }
+
     fun deleteProvider(id: String) = providerWrite("Provider 已删除") { AiProviderStore.delete(app, id, secrets) }
     fun setDefaultProvider(id: String) = providerWrite("默认 Provider 已更新") { AiProviderStore.setDefault(app, id, secrets) }
     fun setProviderEnabled(id: String, enabled: Boolean) = providerWrite(if (enabled) "Provider 已启用" else "Provider 已停用") { AiProviderStore.setEnabled(app, id, enabled, secrets) }
