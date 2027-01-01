@@ -11,6 +11,7 @@ import android.content.SharedPreferences
 object Prefs {
     private const val FILE = "rednote_notify_evo"
     private const val KEY_ENABLED = "enabled"
+    private const val KEY_DYNAMIC_COLOR = "dynamic_color_enabled"
     private const val KEY_REPLY = "reply_enabled"
     private const val KEY_GROUP = "group_enabled"
     private const val KEY_INTERACTION = "interaction_enabled"
@@ -43,6 +44,12 @@ object Prefs {
     fun isEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_ENABLED, true)
     fun setEnabled(context: Context, value: Boolean) {
         prefs(context).edit().putBoolean(KEY_ENABLED, value).apply()
+    }
+
+    /** Monet dynamic color, off by default (brand palette + gradient). */
+    fun isDynamicColorEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_DYNAMIC_COLOR, false)
+    fun setDynamicColorEnabled(context: Context, value: Boolean) {
+        prefs(context).edit().putBoolean(KEY_DYNAMIC_COLOR, value).apply()
     }
 
     fun isReplyEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_REPLY, true)

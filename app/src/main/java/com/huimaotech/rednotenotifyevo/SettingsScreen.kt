@@ -289,10 +289,10 @@ private fun SettingsHomeContent(
                 SettingsHomeEntry(
                     category = SettingsCategory.APPEARANCE,
                     title = "外观与头像缓存",
-                    summary = "头像缓存、圆形头像与通知小图标",
+                    summary = "莫奈取色、头像缓存与通知小图标",
                     icon = Icons.Default.Palette,
                     color = Color(0xFFC2185B),
-                    keywords = "外观 头像 缓存 圆形 图标",
+                    keywords = "外观 莫奈 取色 主题 头像 缓存 圆形 图标",
                 ),
                 SettingsHomeEntry(
                     category = SettingsCategory.DIAGNOSTICS,
@@ -677,8 +677,7 @@ private data class SettingsHomeEntry(
 )
 
 @Composable
-internal fun settingsPageBackground(): Color =
-    if (isSystemInDarkTheme()) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceContainer
+internal fun settingsPageBackground(): Color = Color.Transparent
 
 @Composable
 internal fun settingsCardContainer(): Color =
@@ -1183,7 +1182,16 @@ private fun AppearanceSection(
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Column {
             SettingsGroupHeader("头像处理")
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            val monetContext = LocalContext.current
+    var monetEnabled by remember { mutableStateOf(Prefs.isDynamicColorEnabled(monetContext)) }
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        SettingsSwitchTile(
+            title = "莫奈取色",
+            description = "开启后跟随系统壁纸取色；关闭时使用小红书红品牌色渐变（默认关闭）",
+            checked = monetEnabled,
+            shape = settingsGroupItemShape(0, 3),
+            onCheckedChange = { monetEnabled = it; Prefs.setDynamicColorEnabled(monetContext, it) },
+        )
                 SettingsSwitchTile(
                     title = "头像缓存",
                     description = "按不可逆哈希缓存私信、群聊与互动头像，在后续通知缺失图标时自动回填",

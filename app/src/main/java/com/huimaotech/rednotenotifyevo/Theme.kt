@@ -14,7 +14,10 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
@@ -24,8 +27,15 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -189,23 +199,46 @@ private val RneDarkColors = darkColorScheme(
 @Composable
 fun RedNoteNotifyEvoTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    dynamicColor: Boolean = true,
+    dynamicColor: Boolean? = null,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
-    val colorScheme = remember(context, darkTheme, dynamicColor) {
+    var prefDynamic by remember(context) { mutableStateOf(Prefs.isDynamicColorEnabled(context)) }
+    DisposableEffect(context) {
+        val store = Prefs.store(context)
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == "dynamic_color_enabled") prefDynamic = Prefs.isDynamicColorEnabled(context)
+        }
+        store.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { store.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+    val useDynamic = dynamicColor ?: prefDynamic
+    val baseScheme = remember(context, darkTheme, useDynamic) {
         when {
-            dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+            useDynamic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
                 if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
             }
             darkTheme -> RneDarkColors
             else -> RneLightColors
         }
     }
+    // Gradient canvas (brand palette when Monet is off, dynamic palette when on);
+    // transparent background lets page Scaffolds show the gradient through.
+    val gradient = remember(baseScheme) {
+        Brush.verticalGradient(
+            listOf(
+                lerp(baseScheme.background, baseScheme.primary, 0.22f),
+                lerp(baseScheme.background, baseScheme.primary, 0.10f),
+                baseScheme.background,
+                lerp(baseScheme.background, Color.Black, if (darkTheme) 0.25f else 0.03f),
+            )
+        )
+    }
     MaterialTheme(
-        colorScheme = colorScheme,
+        colorScheme = baseScheme.copy(background = Color.Transparent),
         shapes = ExpressiveShapes,
         typography = ExpressiveTypography,
-        content = content,
-    )
+    ) {
+        Box(Modifier.fillMaxSize().background(gradient)) { content() }
+    }
 }
