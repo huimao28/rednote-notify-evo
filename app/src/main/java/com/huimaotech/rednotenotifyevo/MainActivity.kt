@@ -424,7 +424,7 @@ private fun PredictiveBackSurface(
 
     val cornerRadius by transition.animateDp(
         transitionSpec = {
-            if (predictiveExiting) tween(durationMillis = 120, easing = PredictiveCornerEasing) else snap()
+            if (predictiveExiting) tween(durationMillis = GoogleSettingsTransitions.PREDICTIVE_BACK_MS, easing = PredictiveCornerEasing) else snap()
         },
         label = "PredictiveBackCorner",
     ) { state ->
@@ -432,7 +432,7 @@ private fun PredictiveBackSurface(
     }
     val elevation by transition.animateDp(
         transitionSpec = {
-            if (predictiveExiting) tween(durationMillis = 120, easing = PredictiveCornerEasing) else snap()
+            if (predictiveExiting) tween(durationMillis = GoogleSettingsTransitions.PREDICTIVE_BACK_MS, easing = PredictiveCornerEasing) else snap()
         },
         label = "PredictiveBackElevation",
     ) { state ->

@@ -9,8 +9,8 @@ import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
@@ -43,13 +43,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.navigationevent.NavigationEvent
 
 /** Google Settings-style opaque horizontal push/pop and standard Android predictive back transitions. */
 object GoogleSettingsTransitions {
     private val EmphasizedDecelerate = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f)
     private val StandardDecelerate = CubicBezierEasing(0.0f, 0.0f, 0.0f, 1.0f)
-    private val StandardAccelerate = CubicBezierEasing(0.3f, 0.0f, 1.0f, 1.0f)
     private const val FORWARD_MS = 320
     private const val BACK_MS = 280
     const val PREDICTIVE_BACK_MS = 300
@@ -78,34 +76,28 @@ object GoogleSettingsTransitions {
         targetContentZIndex = -1f,
     )
 
-    fun predictiveBack(swipeEdge: Int): ContentTransform {
-        val isRightEdge = swipeEdge == NavigationEvent.EDGE_RIGHT
-        return ContentTransform(
-            targetContentEnter = slideInHorizontally(
-                animationSpec = tween(durationMillis = PREDICTIVE_BACK_MS, easing = LinearOutSlowInEasing),
-                initialOffsetX = { fullWidth ->
-                    val parallax = (fullWidth * 0.12f).toInt()
-                    if (isRightEdge) parallax else -parallax
-                },
-            ),
-            initialContentExit = scaleOut(
-                targetScale = 0.86f,
-                transformOrigin = TransformOrigin(
-                    pivotFractionX = if (isRightEdge) 0.15f else 0.85f,
-                    pivotFractionY = 0.5f,
-                ),
-                animationSpec = tween(durationMillis = PREDICTIVE_BACK_MS, easing = StandardDecelerate),
-            ) + slideOutHorizontally(
-                animationSpec = tween(
-                    durationMillis = 170,
-                    delayMillis = 130,
-                    easing = StandardAccelerate,
-                ),
-                targetOffsetX = { fullWidth -> if (isRightEdge) -fullWidth else fullWidth },
-            ),
-            targetContentZIndex = -1f,
-        )
-    }
+    /**
+     * Google Settings predictive back (per user screen recording):
+     * - During edge drag: the whole current page shrinks uniformly around its centre
+     *   (1.0 -> 0.86) with rounded corners, revealing the previous page on all four
+     *   sides. No horizontal slide, no parallax, no edge-anchored pivot.
+     * - On commit: the shrunk page fades out in the final stretch; the underlying
+     *   page is static (only its depth scrim lifts).
+     * - On cancel: NavDisplay smoothly animates the seekable transition back to 0.
+     * swipeEdge is intentionally unused: both edges shrink identically, like Google.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    fun predictiveBack(swipeEdge: Int): ContentTransform = ContentTransform(
+        targetContentEnter = EnterTransition.None,
+        initialContentExit = scaleOut(
+            targetScale = 0.86f,
+            transformOrigin = TransformOrigin(pivotFractionX = 0.5f, pivotFractionY = 0.5f),
+            animationSpec = tween(durationMillis = PREDICTIVE_BACK_MS, easing = StandardDecelerate),
+        ) + fadeOut(
+            animationSpec = tween(durationMillis = 45, delayMillis = 255, easing = StandardDecelerate),
+        ),
+        targetContentZIndex = -1f,
+    )
 
     fun tabSwitch(): ContentTransform = ContentTransform(
         targetContentEnter = EnterTransition.None,
