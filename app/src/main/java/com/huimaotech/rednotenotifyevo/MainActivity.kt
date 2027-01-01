@@ -14,6 +14,7 @@ import androidx.compose.animation.core.animateDp
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -466,6 +467,7 @@ private fun PredictiveBackSurface(
                     shadowElevation = with(density) { elevation.toPx() }
                 }
             }
+            .background(LocalAppGradient.current)
             .drawWithContent {
                 drawContent()
                 if (scrimAlpha > 0.001f) {
