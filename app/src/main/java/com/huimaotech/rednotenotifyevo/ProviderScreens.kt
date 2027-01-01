@@ -6,6 +6,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -309,17 +311,42 @@ private fun appendV1For(baseUrl: String): Boolean {
                 item { Card { Text("尚无 Provider。保存上方配置即可开始。", Modifier.padding(20.dp)) } }
             }
             items(state.providers, key = { it.id }) { provider ->
-                Card(Modifier.fillMaxWidth().clickable { onEdit(provider.id) }.semantics { role = Role.Button }) {
-                    ListItem(
-                        headlineContent = { Text(provider.displayName) },
-                        supportingContent = { Text("${provider.endpointHost ?: "端点无效"}\n${ProviderUiPolicy.keyStatusLabel(provider)} · ${provider.models.size} 个模型") },
-                        trailingContent = {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                if (provider.id == state.config.providerId) AssistChip(onClick = {}, label = { Text("默认 Provider") })
-                                else TextButton(onClick = { actions.setDefaultProvider(provider.id) }, enabled = !state.providerOperationRunning) { Text("设为默认") }
-                            }
-                        },
-                    )
+                val isDefault = provider.id == state.config.providerId
+                Card(Modifier.fillMaxWidth()) {
+                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
+                        // Left: open this Provider's settings.
+                        Column(
+                            Modifier.weight(1f).clickable { onEdit(provider.id) }
+                                .semantics { role = Role.Button }
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(provider.displayName, style = MaterialTheme.typography.titleMedium)
+                            Text(provider.endpointHost ?: "端点无效", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("${ProviderUiPolicy.keyStatusLabel(provider)} · ${provider.models.size} 个模型", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        VerticalDivider(Modifier.fillMaxHeight().padding(vertical = 12.dp))
+                        // Right: choose as default Provider.
+                        Column(
+                            Modifier.width(76.dp).fillMaxHeight()
+                                .clickable(enabled = !isDefault && !state.providerOperationRunning) { actions.setDefaultProvider(provider.id) }
+                                .semantics { role = Role.Button }
+                                .padding(vertical = 14.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            Icon(
+                                if (isDefault) Icons.Default.CheckCircle else Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = if (isDefault) "默认 Provider" else "设为默认 Provider",
+                                tint = if (isDefault) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                if (isDefault) "默认" else "设默认",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (isDefault) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
                 }
             }
         }
