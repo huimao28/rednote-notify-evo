@@ -1180,6 +1180,9 @@ private fun ModelSheetContent(
     onSelect: (String, String?) -> Unit,
     onManageProviders: () -> Unit,
 ) {
+    // Model is chosen here, on the main screen, from the default Provider's models.
+    val provider = state.providers.firstOrNull { it.id == state.config.providerId && it.enabled }
+        ?: state.providers.firstOrNull { it.enabled }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -1187,55 +1190,41 @@ private fun ModelSheetContent(
             .padding(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text("选择 AI 模型", style = MaterialTheme.typography.titleLarge)
-        val enabledProviders = state.providers.filter { it.enabled }
-        if (enabledProviders.isEmpty()) {
+        Text("选择模型", style = MaterialTheme.typography.titleLarge)
+        if (provider == null) {
             Text(
                 "还没有可用的 AI Provider，点击下方按钮添加。",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         } else {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 360.dp),
-            ) {
-                enabledProviders.forEach { provider ->
-                    item(key = "hdr-${provider.id}") {
-                        val keyBadge = when {
-                            !provider.requiresApiKey -> "（免费 · 免 Key）"
-                            !provider.hasApiKey -> "（未配 Key）"
-                            else -> ""
-                        }
-                        Text(
-                            text = "${provider.displayName} · ${provider.endpointHost.orEmpty()}$keyBadge",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(top = 10.dp, bottom = 4.dp),
+            Text(
+                text = "默认 Provider：${provider.displayName} · ${provider.endpointHost.orEmpty()}",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            val models = provider.models.filter { it.enabled }
+            if (models.isEmpty()) {
+                Text(
+                    "该 Provider 还没有可用模型。添加时已自动获取，若失败请到 Provider 管理里重新获取。",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 360.dp),
+                ) {
+                    items(models, key = { it.id }) { model ->
+                        val selected = state.config.providerId == provider.id &&
+                            (state.config.modelEntryId == model.id || state.config.model == model.modelId)
+                        ListItem(
+                            headlineContent = { Text(model.alias?.takeIf { it.isNotBlank() } ?: model.modelId) },
+                            supportingContent = model.alias?.takeIf { it.isNotBlank() }?.let { { Text(model.modelId) } },
+                            trailingContent = { if (selected) Icon(Icons.Default.Check, contentDescription = "当前选中") },
+                            modifier = Modifier.clickable { onSelect(provider.id, model.id) },
                         )
-                    }
-                    val models = provider.models.filter { it.enabled }
-                    if (models.isEmpty()) {
-                        item(key = "default-${provider.id}") {
-                            val selected = state.config.providerId == provider.id
-                            ListItem(
-                                headlineContent = { Text(provider.modelId.ifBlank { "默认模型" }) },
-                                trailingContent = { if (selected) Icon(Icons.Default.Check, contentDescription = "当前选中") },
-                                modifier = Modifier.clickable { onSelect(provider.id, null) },
-                            )
-                        }
-                    } else {
-                        items(models, key = { it.id }) { model ->
-                            val selected = state.config.providerId == provider.id &&
-                                (state.config.modelEntryId == model.id || state.config.model == model.modelId)
-                            ListItem(
-                                headlineContent = { Text(model.alias?.takeIf { it.isNotBlank() } ?: model.modelId) },
-                                supportingContent = model.alias?.takeIf { it.isNotBlank() }?.let { { Text(model.modelId) } },
-                                trailingContent = { if (selected) Icon(Icons.Default.Check, contentDescription = "当前选中") },
-                                modifier = Modifier.clickable { onSelect(provider.id, model.id) },
-                            )
-                        }
                     }
                 }
             }

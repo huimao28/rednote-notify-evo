@@ -106,7 +106,7 @@ object ProviderUiPolicy {
     }
 }
 
-data class AiInterfaceActions(val save: (AiProviderEntity, CharArray, String) -> Unit)
+data class AiInterfaceActions(val save: (AiProviderEntity, CharArray) -> Unit, val setDefaultProvider: (String) -> Unit = {}, val setEnabled: (String, Boolean) -> Unit = { _, _ -> })
 
 private val ByokPresetKinds = listOf(
     AiProviderKind.DEEPSEEK, AiProviderKind.SILICONFLOW, AiProviderKind.ZHIPU,
@@ -145,9 +145,6 @@ private fun appendV1For(baseUrl: String): Boolean {
 
     val officialProvider = state.providers.firstOrNull { it.entity.kind == AiProviderKind.OFFICIAL }
     var officialBase by rememberSaveable(officialProvider?.id) { mutableStateOf(displayBaseUrl(officialProvider, AiProviderPreset.OFFICIAL)) }
-    var officialModel by rememberSaveable(officialProvider?.id) {
-        mutableStateOf(officialProvider?.modelId?.takeIf { it.isNotBlank() } ?: OfficialAiRelay.MODELS.first().id)
-    }
     var officialKey by remember { mutableStateOf("") }
 
     val initialByokKind = defaultProvider?.entity?.kind?.takeIf { it in ByokPresetKinds } ?: AiProviderKind.DEEPSEEK
@@ -155,9 +152,6 @@ private fun appendV1For(baseUrl: String): Boolean {
     val byokProvider = state.providers.firstOrNull { it.entity.kind == byokKind }
     var byokBase by rememberSaveable(byokKind, byokProvider?.id) {
         mutableStateOf(displayBaseUrl(byokProvider, ProviderUiPolicy.preset(byokKind)))
-    }
-    var byokModel by rememberSaveable(byokKind, byokProvider?.id) {
-        mutableStateOf(byokProvider?.modelId?.takeIf { it.isNotBlank() } ?: ProviderUiPolicy.preset(byokKind).model)
     }
     var byokKey by remember(byokKind) { mutableStateOf("") }
 
@@ -193,21 +187,9 @@ private fun appendV1For(baseUrl: String): Boolean {
             if (tab == 0) {
                 item {
                     Text(
-                        "已内置官方中转（仅开放硅基流动免费模型），直接选择模型即可开聊，也可覆盖为自建中转。",
+                        "已内置官方中转（仅开放硅基流动免费模型），保存后设为默认 Provider，模型在 AI 助手主界面选择；也可覆盖为自建中转。",
                         style = MaterialTheme.typography.bodyMedium,
                     )
-                }
-                item { Text("官方免费模型（硅基流动）", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold) }
-                item {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OfficialAiRelay.MODELS.forEach { spec ->
-                            FilterChip(
-                                selected = officialModel == spec.id,
-                                onClick = { officialModel = spec.id },
-                                label = { Text(spec.alias) },
-                            )
-                        }
-                    }
                 }
                 item {
                     Text("中转 Base URL（OpenAI 兼容 /v1）", style = MaterialTheme.typography.titleSmall)
@@ -223,11 +205,6 @@ private fun appendV1For(baseUrl: String): Boolean {
                         visualTransformation = PasswordVisualTransformation(),
                         singleLine = true, modifier = Modifier.fillMaxWidth(),
                     )
-                }
-                item {
-                    Text("模型名称", style = MaterialTheme.typography.titleSmall)
-                    Spacer(Modifier.height(6.dp))
-                    OutlinedTextField(officialModel, { officialModel = it }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 }
                 item {
                     Button(
@@ -247,10 +224,10 @@ private fun appendV1For(baseUrl: String): Boolean {
                                 apiMode = AiApiMode.CHAT_COMPLETIONS,
                                 enabled = true,
                             )
-                            actions.save(entity, officialKey.toCharArray(), officialModel.trim())
+                            actions.save(entity.copy(modelId = OfficialAiRelay.MODELS.first().id), officialKey.toCharArray())
                             officialKey = ""
                         },
-                        enabled = !state.providerOperationRunning && officialBase.isNotBlank() && officialModel.isNotBlank(),
+                        enabled = !state.providerOperationRunning && officialBase.isNotBlank(),
                         shape = CircleShape,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
                     ) { Text(if (state.providerOperationRunning) "保存中…" else "保存配置") }
@@ -284,11 +261,7 @@ private fun appendV1For(baseUrl: String): Boolean {
                         singleLine = true, modifier = Modifier.fillMaxWidth(),
                     )
                 }
-                item {
-                    Text("模型名称（Model）", style = MaterialTheme.typography.titleSmall)
-                    Spacer(Modifier.height(6.dp))
-                    OutlinedTextField(byokModel, { byokModel = it }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                }
+                item { Text("保存后将自动获取可用模型，模型在 AI 助手主界面选择。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 item {
                     Button(
                         onClick = {
@@ -307,10 +280,10 @@ private fun appendV1For(baseUrl: String): Boolean {
                                 apiMode = preset.defaultMode,
                                 enabled = true,
                             )
-                            actions.save(entity, byokKey.toCharArray(), byokModel.trim())
+                            actions.save(entity.copy(modelId = entity.modelId.ifBlank { preset.model }), byokKey.toCharArray())
                             byokKey = ""
                         },
-                        enabled = !state.providerOperationRunning && byokBase.isNotBlank() && byokModel.isNotBlank(),
+                        enabled = !state.providerOperationRunning && byokBase.isNotBlank(),
                         shape = CircleShape,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
                     ) { Text(if (state.providerOperationRunning) "保存中…" else "保存配置") }
@@ -328,7 +301,7 @@ private fun appendV1For(baseUrl: String): Boolean {
             }
             item {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("高级管理", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text("Provider 管理（选择默认 Provider）", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     TextButton(onClick = onAdd) { Text("新增 Provider") }
                 }
             }
@@ -339,8 +312,14 @@ private fun appendV1For(baseUrl: String): Boolean {
                 Card(Modifier.fillMaxWidth().clickable { onEdit(provider.id) }.semantics { role = Role.Button }) {
                     ListItem(
                         headlineContent = { Text(provider.displayName) },
-                        supportingContent = { Text("${provider.endpointHost ?: "端点无效"}\n${ProviderUiPolicy.keyStatusLabel(provider)} · ${if (provider.enabled) "已启用" else "已停用"}") },
-                        trailingContent = { if (provider.id == state.config.providerId) AssistChip(onClick = {}, label = { Text("默认") }) },
+                        supportingContent = { Text("${provider.endpointHost ?: "端点无效"}\n${ProviderUiPolicy.keyStatusLabel(provider)} · ${provider.models.size} 个模型") },
+                        trailingContent = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (provider.id == state.config.providerId) AssistChip(onClick = {}, label = { Text("默认 Provider") })
+                                else TextButton(onClick = { actions.setDefaultProvider(provider.id) }, enabled = provider.enabled && !state.providerOperationRunning) { Text("设为默认") }
+                                Switch(checked = provider.enabled, onCheckedChange = { actions.setEnabled(provider.id, it) }, enabled = !state.providerOperationRunning)
+                            }
+                        },
                     )
                 }
             }
@@ -367,7 +346,7 @@ private fun appendV1For(baseUrl: String): Boolean {
         item{OutlinedTextField(name,{name=it},label={Text("名称")},singleLine=true,modifier=Modifier.fillMaxWidth())};item{OutlinedTextField(base,{base=it},label={Text("Base URL")},singleLine=true,modifier=Modifier.fillMaxWidth())}
         item{SwitchRow("自动追加 /v1",appendV1){appendV1=it}};item{Text("API 模式",style=MaterialTheme.typography.titleMedium);Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){FilterChip(mode==AiApiMode.CHAT_COMPLETIONS,{mode=AiApiMode.CHAT_COMPLETIONS},{Text("Chat")});FilterChip(mode==AiApiMode.RESPONSES,{mode=AiApiMode.RESPONSES},{Text("Responses")})}}
         item{Text(when{isOfficial->"官方免费中转免填 Key（留空即可直接使用）";current?.hasApiKey==true->"Key 已配置；留空保留";else->"Key 未配置"},style=MaterialTheme.typography.bodySmall);OutlinedTextField(key,{key=it},label={Text(if(isOfficial)"中转令牌（留空即可）" else "API Key")},visualTransformation=PasswordVisualTransformation(),singleLine=true,modifier=Modifier.fillMaxWidth())}
-        item{SwitchRow("启用",enabled){enabled=it};SwitchRow("设为默认",makeDefault){makeDefault=it}}
+        item{SwitchRow("启用",enabled){enabled=it};SwitchRow("设为默认 Provider",makeDefault){makeDefault=it}}
         item{Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){Button(onClick={val now=System.currentTimeMillis();val entity=(current?.entity?:AiProviderEntity(displayName=name,kind=AiProviderKind.valueOf(preset.name),baseUrl=base,createdAt=now,updatedAt=now,sortOrder=state.providers.size)).copy(displayName=name,baseUrl=base,appendV1=appendV1,apiMode=mode,enabled=enabled);actions.save(entity,key.toCharArray(),makeDefault);key=""},enabled=!state.providerOperationRunning&&name.isNotBlank()&&base.isNotBlank(),modifier=Modifier.weight(1f).heightIn(min=48.dp)){Text(if(state.providerOperationRunning)"保存中…" else "保存")};OutlinedButton(onClick={onTest(current?.id)},modifier=Modifier.weight(1f).heightIn(min=48.dp)){Text("Quick Test")}}}
         if(current!=null)item{OutlinedButton(onClick={onModels(current.id)},Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("管理模型")};if(current.hasApiKey)TextButton(onClick={actions.clearKey(current.id)},Modifier.fillMaxWidth()){Text("清除 API Key")};TextButton(onClick={deleteConfirm=true},Modifier.fillMaxWidth()){Text("删除 Provider",color=MaterialTheme.colorScheme.error)}}
         item{state.providerOperationMessage?.let{Text(it,color=if(state.providerOperationError)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)};Text("官方中转免填 Key；自备 API Key 仅加密存在本机。",style=MaterialTheme.typography.bodySmall)}
@@ -377,12 +356,11 @@ private fun appendV1For(baseUrl: String): Boolean {
 data class ProviderEditorActions(val save:(AiProviderEntity,CharArray,Boolean)->Unit,val delete:(String)->Unit,val clearKey:(String)->Unit)
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable fun ProviderModelsScreen(state:AiUiState,providerId:String,onBack:()->Unit,onAdd:(String,String?)->Unit,onDelete:(String)->Unit,onDefault:(String,String)->Unit,onRefresh:(String)->Unit){
- val provider=state.providers.firstOrNull{it.id==providerId};var model by rememberSaveable{mutableStateOf("")};var alias by rememberSaveable{mutableStateOf("")};var confirmRefresh by rememberSaveable{mutableStateOf(false)}
- if(confirmRefresh)AlertDialog(onDismissRequest={confirmRefresh=false},title={Text("联网刷新模型？")},text={Text("将使用此 Provider 的已保存 Key 主动请求 GET /models；手动模型会保留。")},confirmButton={Button(onClick={confirmRefresh=false;onRefresh(providerId)}){Text("确认联网")}},dismissButton={TextButton(onClick={confirmRefresh=false}){Text("取消")}})
+@Composable fun ProviderModelsScreen(state:AiUiState,providerId:String,onBack:()->Unit,onAdd:(String,String?)->Unit,onDelete:(String)->Unit,onRefresh:(String)->Unit){
+ val provider=state.providers.firstOrNull{it.id==providerId};var model by rememberSaveable{mutableStateOf("")};var alias by rememberSaveable{mutableStateOf("")}
  Scaffold(topBar={TopAppBar(title={Text("${provider?.displayName?:"Provider"} · 模型")},navigationIcon={Back(onBack)})}){p->LazyColumn(Modifier.fillMaxSize().padding(p),contentPadding=PaddingValues(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
-  item{OutlinedButton(onClick={confirmRefresh=true},enabled=!state.providerOperationRunning,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("刷新 GET /models")};Text("刷新后合并远端列表，并保留所有手动模型。",style=MaterialTheme.typography.bodySmall)}
-  provider?.let{pr->items(pr.models,key={it.id}){m->Card{ListItem(headlineContent={Text(m.alias?:m.modelId)},supportingContent={Text("${m.modelId} · ${m.origin}")},trailingContent={Row{TextButton(onClick={onDefault(providerId,m.id)}){Text(if(m.id==pr.defaultModelEntryId)"默认" else "设默认")};TextButton(onClick={onDelete(m.id)}){Text("删除")}}})}}}
+  item{OutlinedButton(onClick={onRefresh(providerId)},enabled=!state.providerOperationRunning,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text(if(state.providerOperationRunning)"获取中…" else "重新获取可用模型")};Text("添加 Provider 时已自动获取；这里仅作失败重试，手动模型会保留。模型在 AI 助手主界面选择。",style=MaterialTheme.typography.bodySmall)}
+  provider?.let{pr->items(pr.models,key={it.id}){m->Card{ListItem(headlineContent={Text(m.alias?:m.modelId)},supportingContent={Text("${m.modelId} · ${m.origin}")},trailingContent={TextButton(onClick={onDelete(m.id)}){Text("删除")}})}}}
   item{OutlinedTextField(model,{model=it},label={Text("模型 ID")},modifier=Modifier.fillMaxWidth());OutlinedTextField(alias,{alias=it},label={Text("别名（可选）")},modifier=Modifier.fillMaxWidth());Button(onClick={onAdd(model,alias.ifBlank{null});model="";alias=""},enabled=model.isNotBlank(),modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("手动添加")};state.providerOperationMessage?.let{Text(it)}}
  }}
 }
@@ -402,5 +380,5 @@ data class ProviderEditorActions(val save:(AiProviderEntity,CharArray,Boolean)->
 @Composable private fun Back(onBack:()->Unit)=IconButton(onClick=onBack,modifier=Modifier.sizeIn(minWidth=48.dp,minHeight=48.dp)){Icon(Icons.AutoMirrored.Filled.ArrowBack,"返回")}
 @Composable private fun SwitchRow(text:String,checked:Boolean,onChange:(Boolean)->Unit)=ListItem(headlineContent={Text(text)},trailingContent={Switch(checked,onChange)},modifier=Modifier.clickable{onChange(!checked)})
 
-@Preview(name="Phone",widthDp=412,heightDp=892,showBackground=true) @Preview(name="Tablet",widthDp=840,heightDp=900,showBackground=true) @Composable private fun ProviderPreview(){RedNoteNotifyEvoTheme(dynamicColor=false){ProviderListScreen(AiUiState(), {}, {}, {}, AiInterfaceActions { _, _, _ -> })}}
+@Preview(name="Phone",widthDp=412,heightDp=892,showBackground=true) @Preview(name="Tablet",widthDp=840,heightDp=900,showBackground=true) @Composable private fun ProviderPreview(){RedNoteNotifyEvoTheme(dynamicColor=false){ProviderListScreen(AiUiState(), {}, {}, {}, AiInterfaceActions { _, _ -> })}}
 @Preview(name="Dark",widthDp=412,heightDp=892,showBackground=true,uiMode=0x20) @Composable private fun ProviderDarkPreview(){RedNoteNotifyEvoTheme(dynamicColor=false){AddProviderChooseScreen({}, {})}}

@@ -279,7 +279,7 @@ private fun AppContent(
                 lastNavigationWasPop = { lastNavigationWasPop },
                 lastNavigationWasTabSwitch = { lastNavigationWasTabSwitch },
             ) {
-                ProviderListScreen(aiState, ::navigateBack, { openDetail(AddProviderChooseRoute) }, { openDetail(ProviderEditorRoute(it)) }, AiInterfaceActions(aiViewModel::saveAiInterface))
+                ProviderListScreen(aiState, ::navigateBack, { openDetail(AddProviderChooseRoute) }, { openDetail(ProviderEditorRoute(it)) }, AiInterfaceActions(aiViewModel::saveAiInterface, aiViewModel::setDefaultProvider, aiViewModel::setProviderEnabled))
             }
             screenEntry<AddProviderChooseRoute>(
                 isTop = { current == it },
@@ -300,7 +300,7 @@ private fun AppContent(
                 lastNavigationWasPop = { lastNavigationWasPop },
                 lastNavigationWasTabSwitch = { lastNavigationWasTabSwitch },
             ) { route ->
-                ProviderModelsScreen(aiState, route.providerId, ::navigateBack, { modelId, alias -> aiViewModel.addProviderModel(route.providerId, modelId, alias) }, aiViewModel::deleteProviderModel, aiViewModel::setDefaultModel, aiViewModel::refreshProviderModels)
+                ProviderModelsScreen(aiState, route.providerId, ::navigateBack, { modelId, alias -> aiViewModel.addProviderModel(route.providerId, modelId, alias) }, aiViewModel::deleteProviderModel, aiViewModel::refreshProviderModels)
             }
             screenEntry<ProviderQuickTestRoute>(
                 isTop = { current == it },

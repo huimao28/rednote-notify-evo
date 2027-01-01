@@ -7,8 +7,12 @@ object ProviderQuickTestPolicy {
 
 object ProviderUiReducer {
     fun loaded(old: AiUiState, providerConfig: AiProviderConfig, message: String? = null): AiUiState {
-        val selected = providerConfig.selected(old.selectedProviderId)
-        val config = selected?.let(::AiConfig) ?: AiConfig()
+        val selected = providerConfig.defaultProvider ?: providerConfig.selected(old.selectedProviderId)
+        val baseConfig = selected?.let(::AiConfig) ?: AiConfig()
+        val keptModel = selected?.models?.firstOrNull {
+            it.id == old.config.modelEntryId && it.enabled && old.config.providerId == selected.id
+        }
+        val config = if (keptModel != null) baseConfig.copy(model = keptModel.modelId, modelEntryId = keptModel.id) else baseConfig
         return old.copy(
             config = config,
             providers = providerConfig.providers,

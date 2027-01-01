@@ -64,24 +64,35 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
     fun saveProvider(entity: AiProviderEntity, apiKey: CharArray, makeDefault: Boolean) {
         val ownedKey = apiKey.copyOf()
         apiKey.fill('\u0000')
-        providerWrite("Provider 已保存") {
-            try { AiProviderStore.save(app, entity, ownedKey.takeIf { it.isNotEmpty() }, makeDefault = makeDefault, s = secrets).getOrThrow() }
+        providerWriteSuspendMessage {
+            try { saveAndFetchModels(entity, ownedKey, makeDefault) }
             finally { ownedKey.fill('\u0000') }
         }
     }
 
-    fun saveAiInterface(entity: AiProviderEntity, apiKey: CharArray, modelId: String) {
+    /** Saving here only chooses the default Provider; the model is picked on the AI main screen. */
+    fun saveAiInterface(entity: AiProviderEntity, apiKey: CharArray) {
         val ownedKey = apiKey.copyOf()
         apiKey.fill('\u0000')
-        providerWrite("AI 接口配置已保存") {
-            try {
-                require(modelId.isNotBlank()) { "模型名称不能为空" }
-                AiProviderStore.save(app, entity.copy(modelId = modelId.trim()), ownedKey.takeIf { it.isNotEmpty() }, makeDefault = true, s = secrets).getOrThrow()
-                val withModel = AiProviderStore.addModel(app, entity.id, modelId, null, s = secrets)
-                val entry = withModel.providers.first { it.id == entity.id }.models.first { it.modelId == modelId.trim() }
-                AiProviderStore.setDefaultModel(app, entity.id, entry.id, secrets)
-            } finally { ownedKey.fill('\u0000') }
+        providerWriteSuspendMessage {
+            try { saveAndFetchModels(entity, ownedKey, makeDefault = true) }
+            finally { ownedKey.fill('\u0000') }
         }
+    }
+
+    private suspend fun saveAndFetchModels(entity: AiProviderEntity, key: CharArray, makeDefault: Boolean): Pair<AiProviderConfig, String> {
+        val saved = AiProviderStore.save(app, entity, key.takeIf { it.isNotEmpty() }, makeDefault = makeDefault, s = secrets).getOrThrow()
+        if (entity.kind == AiProviderKind.OFFICIAL) {
+            return saved to "已设为默认 Provider，去 AI 助手主界面选择模型"
+        }
+        return runCatching { AiProviderStore.refreshModels(app, entity.id, secrets) }
+            .fold(
+                onSuccess = { config ->
+                    val count = config.providers.firstOrNull { it.id == entity.id }?.models?.size ?: 0
+                    config to "Provider 已保存，已自动获取 $count 个可用模型，去 AI 助手主界面选择模型"
+                },
+                onFailure = { saved to "Provider 已保存，但自动获取模型失败，请检查 Key / 网络后在模型页重试" },
+            )
     }
 
     fun deleteProvider(id: String) = providerWrite("Provider 已删除") { AiProviderStore.delete(app, id, secrets) }
@@ -94,15 +105,17 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
 
     fun addProviderModel(providerId: String, modelId: String, alias: String?) = providerWrite("模型已添加") { AiProviderStore.addModel(app, providerId, modelId, alias, s = secrets) }
     fun deleteProviderModel(id: String) = providerWrite("模型已删除") { AiProviderStore.deleteModel(app, id, secrets) }
-    fun setDefaultModel(providerId: String, entryId: String) = providerWrite("默认模型已更新") { AiProviderStore.setDefaultModel(app, providerId, entryId, secrets) }
     fun refreshProviderModels(providerId: String) = providerWriteSuspend("模型列表已刷新") { AiProviderStore.refreshModels(app, providerId, secrets) }
 
-    private fun providerWriteSuspend(success: String, block: suspend () -> AiProviderConfig) {
+    private fun providerWriteSuspend(success: String, block: suspend () -> AiProviderConfig) =
+        providerWriteSuspendMessage { block() to success }
+
+    private fun providerWriteSuspendMessage(block: suspend () -> Pair<AiProviderConfig, String>) {
         if (mutableState.value.providerOperationRunning) return
         viewModelScope.launch {
             mutableState.update { it.copy(providerOperationRunning = true, providerOperationMessage = null, providerOperationError = false) }
             runCatching { withContext(Dispatchers.IO) { block() } }
-                .onSuccess { applyProviderConfig(it, success) }
+                .onSuccess { (config, message) -> applyProviderConfig(config, message) }
                 .onFailure { error -> mutableState.update { it.copy(providerOperationRunning = false, providerOperationMessage = ProviderOperationPolicy.safeFailureMessage(error), providerOperationError = true) } }
         }
     }
