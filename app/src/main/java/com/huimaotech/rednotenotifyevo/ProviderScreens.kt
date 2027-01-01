@@ -26,12 +26,17 @@ import java.util.UUID
 
 object ProviderUiPolicy {
     fun preset(kind: AiProviderKind) = AiProviderPreset.entries.first { it.name == kind.name }
-    fun summary(provider: AiProvider?) = provider?.let { "${it.displayName} · ${it.entity.kind.name} · ${it.endpointHost ?: "端点无效"} · ${if (it.hasApiKey) "Key 已配置" else "Key 未配置"}" } ?: "尚未配置默认 Provider"
+    fun keyStatusLabel(provider: AiProvider): String = when {
+        !provider.requiresApiKey -> if (provider.hasApiKey) "官方免费中转 · 已填令牌" else "官方免费中转 · 免 Key"
+        provider.hasApiKey -> "Key 已配置"
+        else -> "Key 未配置"
+    }
+    fun summary(provider: AiProvider?) = provider?.let { "${it.displayName} · ${it.endpointHost ?: "端点无效"} · ${keyStatusLabel(it)}" } ?: "尚未配置默认 Provider"
 }
 
 @Composable fun ProviderSettingsSummary(state: AiUiState, onManage: () -> Unit) {
     val provider = state.providers.firstOrNull { it.id == state.config.providerId }
-    val configured = provider != null && provider.hasApiKey && provider.endpointHost != null
+    val configured = provider?.configured == true
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Surface(
             shape = RoundedCornerShape(28.dp),
@@ -97,7 +102,7 @@ object ProviderUiPolicy {
                 }
             }
         }
-        SettingsFootnote("API Key 仅使用本机密钥库加密存储，请求直接发送至你配置的 HTTPS 端点。")
+        SettingsFootnote("内置官方免费中转（仅开放硅基流动免费模型，免配 Key 开箱即用）；自备 API Key 仅使用本机密钥库加密存储。")
     }
 }
 
@@ -117,7 +122,7 @@ object ProviderUiPolicy {
     LazyColumn(modifier,contentPadding=PaddingValues(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
         if(state.providers.isEmpty()) item { Card{Text("尚无 Provider。点击新增开始配置。",Modifier.padding(20.dp))} }
         items(state.providers,key={it.id}){ provider -> Card(Modifier.fillMaxWidth().clickable{onEdit(provider.id)}.semantics{role=Role.Button}){
-            ListItem(headlineContent={Text(provider.displayName)},supportingContent={Text("${provider.entity.kind.name} · ${provider.endpointHost ?: "端点无效"}\n${if(provider.hasApiKey)"凭据已配置" else "凭据未配置"} · ${if(provider.enabled)"已启用" else "已停用"}")},trailingContent={if(provider.id==state.config.providerId) AssistChip(onClick={},label={Text("默认")})})
+            ListItem(headlineContent={Text(provider.displayName)},supportingContent={Text("${provider.endpointHost ?: "端点无效"}\n${ProviderUiPolicy.keyStatusLabel(provider)} · ${if(provider.enabled)"已启用" else "已停用"}")},trailingContent={if(provider.id==state.config.providerId) AssistChip(onClick={},label={Text("默认")})})
         }}
     }
 }
@@ -125,13 +130,14 @@ object ProviderUiPolicy {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable fun AddProviderChooseScreen(onBack:()->Unit,onChoose:(AiProviderKind)->Unit){ Scaffold(topBar={TopAppBar(title={Text("新增 Provider")},navigationIcon={Back(onBack)})}){p-> LazyColumn(Modifier.fillMaxSize().padding(p),contentPadding=PaddingValues(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
     item{Text("选择类型",style=MaterialTheme.typography.headlineSmall)}
-    items(AiProviderKind.entries){kind->val preset=ProviderUiPolicy.preset(kind);Card(Modifier.fillMaxWidth().clickable{onChoose(kind)}){ListItem(headlineContent={Text(preset.label)},supportingContent={Text(if(kind==AiProviderKind.CUSTOM)"自定义 OpenAI-compatible 端点" else preset.baseUrl)})}}
-    item{Text("仅支持 API Key 凭据，不支持 OAuth。Key 加密保存在本机。",style=MaterialTheme.typography.bodySmall)}
+    items(AiProviderKind.entries){kind->val preset=ProviderUiPolicy.preset(kind);Card(Modifier.fillMaxWidth().clickable{onChoose(kind)}){ListItem(headlineContent={Text(preset.label)},supportingContent={Text(when(kind){AiProviderKind.OFFICIAL->"免 Key 开箱即用 · 仅开放硅基流动免费模型";AiProviderKind.CUSTOM->"自定义 OpenAI-compatible 端点";else->preset.baseUrl})})}}
+    item{Text("官方中转免配 Key；自备 API Key 仅加密保存在本机，不支持 OAuth。",style=MaterialTheme.typography.bodySmall)}
 } } }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable fun ProviderEditorScreen(state:AiUiState,id:String?,presetName:String?,actions:ProviderEditorActions,onBack:()->Unit,onModels:(String)->Unit,onTest:(String?)->Unit){
     val current=state.providers.firstOrNull{it.id==id};val preset=runCatching{AiProviderPreset.valueOf(presetName?:"CUSTOM")}.getOrDefault(AiProviderPreset.CUSTOM)
+    val isOfficial=(current?.entity?.kind?:AiProviderKind.valueOf(preset.name))==AiProviderKind.OFFICIAL
     var name by rememberSaveable(id,presetName){mutableStateOf(current?.displayName?:preset.label)};var base by rememberSaveable(id,presetName){mutableStateOf(current?.entity?.baseUrl?:preset.baseUrl)}
     var appendV1 by rememberSaveable(id,presetName){mutableStateOf(current?.entity?.appendV1?:preset.appendV1)};var mode by rememberSaveable(id,presetName){mutableStateOf(current?.entity?.apiMode?:preset.defaultMode)}
     var key by remember(id,presetName){mutableStateOf("")};var enabled by rememberSaveable(id){mutableStateOf(current?.enabled?:true)};var makeDefault by rememberSaveable(id){mutableStateOf(current?.id==state.config.providerId)};var deleteConfirm by rememberSaveable{mutableStateOf(false)}
@@ -139,11 +145,11 @@ object ProviderUiPolicy {
     Scaffold(topBar={TopAppBar(title={Text(if(current==null)"配置 Provider" else "编辑 Provider")},navigationIcon={Back(onBack)})}){p-> LazyColumn(Modifier.fillMaxSize().padding(p),contentPadding=PaddingValues(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
         item{OutlinedTextField(name,{name=it},label={Text("名称")},singleLine=true,modifier=Modifier.fillMaxWidth())};item{OutlinedTextField(base,{base=it},label={Text("Base URL")},singleLine=true,modifier=Modifier.fillMaxWidth())}
         item{SwitchRow("自动追加 /v1",appendV1){appendV1=it}};item{Text("API 模式",style=MaterialTheme.typography.titleMedium);Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){FilterChip(mode==AiApiMode.CHAT_COMPLETIONS,{mode=AiApiMode.CHAT_COMPLETIONS},{Text("Chat")});FilterChip(mode==AiApiMode.RESPONSES,{mode=AiApiMode.RESPONSES},{Text("Responses")})}}
-        item{Text(if(current?.hasApiKey==true)"Key 已配置；留空保留" else "Key 未配置",style=MaterialTheme.typography.bodySmall);OutlinedTextField(key,{key=it},label={Text("API Key")},visualTransformation=PasswordVisualTransformation(),singleLine=true,modifier=Modifier.fillMaxWidth())}
+        item{Text(when{isOfficial->"官方免费中转免填 Key（留空即可直接使用）";current?.hasApiKey==true->"Key 已配置；留空保留";else->"Key 未配置"},style=MaterialTheme.typography.bodySmall);OutlinedTextField(key,{key=it},label={Text(if(isOfficial)"中转令牌（留空即可）" else "API Key")},visualTransformation=PasswordVisualTransformation(),singleLine=true,modifier=Modifier.fillMaxWidth())}
         item{SwitchRow("启用",enabled){enabled=it};SwitchRow("设为默认",makeDefault){makeDefault=it}}
         item{Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){Button(onClick={val now=System.currentTimeMillis();val entity=(current?.entity?:AiProviderEntity(displayName=name,kind=AiProviderKind.valueOf(preset.name),baseUrl=base,createdAt=now,updatedAt=now,sortOrder=state.providers.size)).copy(displayName=name,baseUrl=base,appendV1=appendV1,apiMode=mode,enabled=enabled);actions.save(entity,key.toCharArray(),makeDefault);key=""},enabled=!state.providerOperationRunning&&name.isNotBlank()&&base.isNotBlank(),modifier=Modifier.weight(1f).heightIn(min=48.dp)){Text(if(state.providerOperationRunning)"保存中…" else "保存")};OutlinedButton(onClick={onTest(current?.id)},modifier=Modifier.weight(1f).heightIn(min=48.dp)){Text("Quick Test")}}}
-        if(current!=null)item{OutlinedButton(onClick={onModels(current.id)},Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("管理模型")};if(current.hasApiKey)TextButton(onClick={actions.clearKey},Modifier.fillMaxWidth()){Text("清除 API Key")};TextButton(onClick={deleteConfirm=true},Modifier.fillMaxWidth()){Text("删除 Provider",color=MaterialTheme.colorScheme.error)}}
-        item{state.providerOperationMessage?.let{Text(it,color=if(state.providerOperationError)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)};Text("仅支持 API Key，不支持 OAuth。",style=MaterialTheme.typography.bodySmall)}
+        if(current!=null)item{OutlinedButton(onClick={onModels(current.id)},Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("管理模型")};if(current.hasApiKey)TextButton(onClick={actions.clearKey(current.id)},Modifier.fillMaxWidth()){Text("清除 API Key")};TextButton(onClick={deleteConfirm=true},Modifier.fillMaxWidth()){Text("删除 Provider",color=MaterialTheme.colorScheme.error)}}
+        item{state.providerOperationMessage?.let{Text(it,color=if(state.providerOperationError)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)};Text("官方中转免填 Key；自备 API Key 仅加密存在本机。",style=MaterialTheme.typography.bodySmall)}
     }}
 }
 

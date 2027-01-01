@@ -39,6 +39,36 @@ class AiProviderPolicyTest {
         assertEquals("a", config.selected("missing")?.id)
     }
 
+    @Test fun officialFreeRelayIsConfiguredWithoutApiKey() {
+        assertEquals("https://ai.huimaotech.com/v1/chat/completions", AiProviderPreset.OFFICIAL.endpoint)
+        assertEquals("https://api.siliconflow.cn/v1/chat/completions", AiProviderPreset.SILICONFLOW.endpoint)
+        assertTrue(OfficialAiRelay.MODELS.isNotEmpty())
+        val officialEntity = AiProviderEntity(
+            id = AiProviderIds.OFFICIAL_FREE,
+            displayName = OfficialAiRelay.DISPLAY_NAME,
+            kind = AiProviderKind.OFFICIAL,
+            baseUrl = OfficialAiRelay.BASE_URL,
+            endpoint = AiProviderPreset.OFFICIAL.endpoint,
+            modelId = OfficialAiRelay.MODELS.first().id,
+            createdAt = 1L,
+            updatedAt = 1L,
+            sortOrder = -1,
+            appendV1 = true,
+        )
+        val officialProvider = AiProvider(officialEntity, hasApiKey = false)
+        assertFalse(officialProvider.requiresApiKey)
+        assertTrue(officialProvider.configured)
+        val officialConfig = AiConfig(officialProvider)
+        assertFalse(officialConfig.requiresApiKey)
+        assertTrue(officialConfig.configured)
+        assertEquals("官方免费中转 · 免 Key", ProviderUiPolicy.keyStatusLabel(officialProvider))
+
+        val customProvider = AiProvider(entity("custom"), hasApiKey = false)
+        assertTrue(customProvider.requiresApiKey)
+        assertFalse(customProvider.configured)
+        assertFalse(AiConfig(customProvider).configured)
+    }
+
     private fun entity(id: String) = AiProviderEntity(
         id = id, displayName = id, baseUrl = "https://example.com",
         endpoint = "https://example.com/v1/chat/completions", modelId = "m",

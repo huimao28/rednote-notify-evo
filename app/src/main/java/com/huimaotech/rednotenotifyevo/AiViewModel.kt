@@ -290,7 +290,8 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                 val window = timeWindow(state)
                 val (loadedKey, payload) = withContext(Dispatchers.IO) {
                     val secret = secrets.get(state.config.providerId)
-                        ?: throw AiClientException("API Key 未配置，请先在设置中配置")
+                        ?: if (!state.config.requiresApiKey) CharArray(0)
+                        else throw AiClientException("API Key 未配置，请先在设置中配置")
                     val prepared = if (state.selectedIds.isEmpty()) {
                         AiPreparedPayload(emptyList(), "", 0, 0)
                     } else {
@@ -394,7 +395,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                     } else {
                         val p = AiProviderStore.load(app, secrets).providers.firstOrNull { it.id == providerId } ?: error("Provider 不存在")
                         val model = p.models.firstOrNull { it.id == modelEntryId } ?: p.defaultModel ?: error("模型未配置")
-                        key = secrets.get(p.id) ?: error("API Key 未配置")
+                        key = secrets.get(p.id) ?: if (!p.requiresApiKey) CharArray(0) else error("API Key 未配置")
                         AiConfig(p).copy(model = model.modelId, modelEntryId = model.id)
                     }
                 }
@@ -416,7 +417,8 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
         requestJob = viewModelScope.launch {
             mutableState.update { it.copy(testStatus = "测试中…") }
             val key = withContext(Dispatchers.IO) { secrets.get(state.config.providerId) }
-                ?: run { mutableState.update { it.copy(testStatus = "连接失败：未配置 Key") }; return@launch }
+                ?: if (!state.config.requiresApiKey) CharArray(0)
+                else run { mutableState.update { it.copy(testStatus = "连接失败：未配置 Key") }; return@launch }
             try {
                 client.complete(state.config, key, "这是连接测试，不含聊天内容。请只回复 OK。")
                 mutableState.update { it.copy(testStatus = "连接成功（响应正文未保存）") }

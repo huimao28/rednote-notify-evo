@@ -1,3 +1,25 @@
+# v1.0.14
+
+`v1.0.14` 正式版发布，内置官方免费 AI 中转（基于 Cloudflare Workers + 硅基流动免费模型），开箱免配 Key 即可直接使用 AI 消息总结与对话。
+
+## 更新内容
+
+- **内置官方免费 AI 中转（开箱即用）**：
+  - 首次使用自动预置「官方免费中转（硅基流动）」（`ai.huimaotech.com`），免填 API Key 即可直接使用 AI 总结与问答；
+  - 预置 6 个硅基流动免费对话模型可随时切换：默认 `Qwen3 8B（推荐）`、`GLM-4 9B（快速）`、`GLM-Z1 9B（推理）`、`DeepSeek-R1 8B（推理）`、`Qwen2.5 7B（通用）`、`Qwen3.5 4B（轻量）`；
+  - 保留完整多 Provider 与自备 Key（BYOK）能力，新增「硅基流动（自备 Key）」预设，已有自定义配置的用户默认项不受影响。
+- **体验与问题修复**：
+  - 模型选择面板、Provider 列表与设置摘要卡片清晰标注「官方免费中转 · 免 Key」状态；
+  - 修复 Provider 编辑页点击「清除 API Key」按钮未生效的问题。
+
+## 技术细节
+
+- **官方中转与免 Key 架构（`AiProviders.kt`、`AiConfig.kt`、`AiClient.kt`、`AiViewModel.kt`）**：
+  - 新增 `AiProviderKind.OFFICIAL`、`AiProviderKind.SILICONFLOW` 与 `OfficialAiRelay` 预置配置，`AiProviderStore.load()` 通过幂等标记首次自动写入官方中转与 6 个免费模型（无默认项时自动设为默认）；
+  - `AiProvider` 与 `AiConfig` 新增 `requiresApiKey` 判定，`OkHttpAiCompletionClient` 与 `AiModelsClient` 在无 Key 时省略空 `Authorization` 请求头，支持对话、Quick Test 与 `GET /v1/models` 免 Key 调用。
+
+---
+
 # v1.0.13
 
 ## 修复 2 个及以上会话在通知栏偶发不折叠

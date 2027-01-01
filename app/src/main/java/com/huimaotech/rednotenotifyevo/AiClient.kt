@@ -34,8 +34,13 @@ interface AiCompletionClient {
 class AiModelsClient(private val client: OkHttpClient = OkHttpAiCompletionClient.secureClient(), private val validate: (String) -> Result<AiEndpoint> = AiEndpointValidator::validate) {
     suspend fun fetch(provider: AiProviderEntity, apiKey: CharArray): List<String> {
         val url = validate(AiEndpointResolver.modelsEndpoint(provider.baseUrl.ifBlank { provider.endpoint }, provider.appendV1)).getOrElse { throw AiClientException("端点配置无效") }
-        val key = apiKey.concatToString()
-        val request = try { Request.Builder().url(url.url).header("Authorization", "Bearer $key").header("Accept", "application/json").get().build() } finally { apiKey.fill('\u0000') }
+        val key = apiKey.concatToString().trim()
+        val request = try {
+            Request.Builder().url(url.url)
+                .apply { if (key.isNotEmpty()) header("Authorization", "Bearer $key") }
+                .header("Accept", "application/json")
+                .get().build()
+        } finally { apiKey.fill('\u0000') }
         val response = try { client.newCall(request).await() } catch (_: IOException) { throw AiClientException("网络请求失败或超时") }
         return withContext(Dispatchers.IO) {
             response.use {
@@ -65,14 +70,14 @@ class OkHttpAiCompletionClient(
         require(userPrompt.length <= AI_MAX_CHARS) { "请求内容超过 50000 字符" }
         val endpoint = validate(config.endpoint).getOrElse { throw AiClientException("端点配置无效") }
         require(config.model.isNotBlank()) { "模型未配置" }
-        val keyString = apiKey.concatToString()
+        val keyString = apiKey.concatToString().trim()
         val json = when (config.apiMode) {
             AiApiMode.CHAT_COMPLETIONS -> AiJson.request(config.model, AiPromptBuilder.SYSTEM, userPrompt)
             AiApiMode.RESPONSES -> AiJson.responsesRequest(config.model, AiPromptBuilder.SYSTEM, userPrompt)
         }
         val request = try {
             Request.Builder().url(endpoint.url)
-                .header("Authorization", "Bearer $keyString")
+                .apply { if (keyString.isNotEmpty()) header("Authorization", "Bearer $keyString") }
                 .header("Accept", "application/json")
                 .post(json.toRequestBody(JSON)).build()
         } finally { apiKey.fill('\u0000') }
@@ -93,14 +98,14 @@ class OkHttpAiCompletionClient(
         val endpoint = validate(config.endpoint).getOrElse { throw AiClientException("端点配置无效") }
         require(config.model.isNotBlank()) { "模型未配置" }
         val stream = onDelta != null
-        val keyString = apiKey.concatToString()
+        val keyString = apiKey.concatToString().trim()
         val json = when (config.apiMode) {
             AiApiMode.CHAT_COMPLETIONS -> AiJson.chatRequest(config.model, systemPrompt, messages, stream)
             AiApiMode.RESPONSES -> AiJson.responsesChatRequest(config.model, systemPrompt, messages, stream)
         }
         val request = try {
             Request.Builder().url(endpoint.url)
-                .header("Authorization", "Bearer $keyString")
+                .apply { if (keyString.isNotEmpty()) header("Authorization", "Bearer $keyString") }
                 .header("Accept", if (stream) "text/event-stream, application/json" else "application/json")
                 .post(json.toRequestBody(JSON)).build()
         } finally { apiKey.fill('\u0000') }

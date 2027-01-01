@@ -1203,8 +1203,13 @@ private fun ModelSheetContent(
             ) {
                 enabledProviders.forEach { provider ->
                     item(key = "hdr-${provider.id}") {
+                        val keyBadge = when {
+                            !provider.requiresApiKey -> "（免费 · 免 Key）"
+                            !provider.hasApiKey -> "（未配 Key）"
+                            else -> ""
+                        }
                         Text(
-                            text = "${provider.displayName} · ${provider.endpointHost.orEmpty()}${if (!provider.hasApiKey) "（未配 Key）" else ""}",
+                            text = "${provider.displayName} · ${provider.endpointHost.orEmpty()}$keyBadge",
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.padding(top = 10.dp, bottom = 4.dp),

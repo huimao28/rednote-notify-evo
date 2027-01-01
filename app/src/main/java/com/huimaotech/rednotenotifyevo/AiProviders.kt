@@ -12,12 +12,27 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import java.nio.charset.StandardCharsets
 import java.util.UUID
 
-enum class AiProviderKind { OPENAI, DEEPSEEK, OPENROUTER, CUSTOM }
+enum class AiProviderKind { OFFICIAL, OPENAI, DEEPSEEK, SILICONFLOW, OPENROUTER, CUSTOM }
 enum class AiApiMode { CHAT_COMPLETIONS, RESPONSES }
 enum class AiModelOrigin { PRESET, REMOTE, USER }
+data class OfficialFreeModelSpec(val id: String, val alias: String)
+object OfficialAiRelay {
+ const val BASE_URL = "https://ai.huimaotech.com"
+ const val DISPLAY_NAME = "官方免费中转（硅基流动）"
+ val MODELS = listOf(
+  OfficialFreeModelSpec("Qwen/Qwen3-8B", "Qwen3 8B · 推荐"),
+  OfficialFreeModelSpec("THUDM/GLM-4-9B-0414", "GLM-4 9B · 快速"),
+  OfficialFreeModelSpec("THUDM/GLM-Z1-9B-0414", "GLM-Z1 9B · 推理"),
+  OfficialFreeModelSpec("deepseek-ai/DeepSeek-R1-0528-Qwen3-8B", "DeepSeek-R1 8B · 推理"),
+  OfficialFreeModelSpec("Qwen/Qwen2.5-7B-Instruct", "Qwen2.5 7B · 通用"),
+  OfficialFreeModelSpec("Qwen/Qwen3.5-4B", "Qwen3.5 4B · 轻量"),
+ )
+}
 enum class AiProviderPreset(val label:String,val baseUrl:String,val appendV1:Boolean,val defaultMode:AiApiMode,val models:List<String>){
+ OFFICIAL(OfficialAiRelay.DISPLAY_NAME,OfficialAiRelay.BASE_URL,true,AiApiMode.CHAT_COMPLETIONS,OfficialAiRelay.MODELS.map{it.id}),
  OPENAI("OpenAI","https://api.openai.com",true,AiApiMode.RESPONSES,listOf("gpt-5-mini","gpt-4.1-mini")),
  DEEPSEEK("DeepSeek","https://api.deepseek.com",false,AiApiMode.CHAT_COMPLETIONS,listOf("deepseek-chat","deepseek-reasoner")),
+ SILICONFLOW("硅基流动（自备 Key）","https://api.siliconflow.cn",true,AiApiMode.CHAT_COMPLETIONS,listOf("Qwen/Qwen3-8B","THUDM/GLM-4-9B-0414","deepseek-ai/DeepSeek-V3.2")),
  OPENROUTER("OpenRouter","https://openrouter.ai/api",true,AiApiMode.CHAT_COMPLETIONS,listOf("openai/gpt-5-mini","anthropic/claude-sonnet-4.5")),
  CUSTOM("自定义 OpenAI-compatible","",true,AiApiMode.CHAT_COMPLETIONS,emptyList());
  val endpoint get()=AiEndpointResolver.resolve(baseUrl,appendV1,defaultMode)
@@ -30,11 +45,12 @@ data class AiProviderModelEntry(@PrimaryKey val id:String=UUID.randomUUID().toSt
 @Entity(tableName="ai_settings") data class AiSettingsEntity(@PrimaryKey val singleton:Int=1,val defaultProviderId:String?,val defaultModelEntryId:String?=null)
 data class AiProvider(val entity:AiProviderEntity,val hasApiKey:Boolean,val models:List<AiProviderModelEntry> = emptyList(),val defaultModelEntryId:String?=null){
  val id get()=entity.id;val displayName get()=entity.displayName;val enabled get()=entity.enabled
+ val requiresApiKey get()=entity.kind!=AiProviderKind.OFFICIAL
  val defaultModel get()=models.firstOrNull{it.id==defaultModelEntryId&&it.enabled}?:models.firstOrNull{it.enabled}
  val modelId get()=defaultModel?.modelId?:entity.modelId
  val endpoint get()=AiEndpointResolver.resolve(entity.baseUrl.ifBlank{entity.endpoint},entity.appendV1,entity.apiMode)
  val endpointHost get()=AiEndpointValidator.validate(endpoint).getOrNull()?.host
- val configured get()=enabled&&hasApiKey&&endpointHost!=null&&modelId.isNotBlank()
+ val configured get()=enabled&&(!requiresApiKey||hasApiKey)&&endpointHost!=null&&modelId.isNotBlank()
 }
 @Dao interface AiProviderDao{
  @Query("SELECT * FROM ai_providers ORDER BY sortOrder, createdAt") fun all():List<AiProviderEntity>
@@ -72,10 +88,13 @@ class AiProviderConverters{
  @TypeConverter fun mode(v:AiApiMode)=v.name;@TypeConverter fun mode(v:String)=AiApiMode.valueOf(v)
  @TypeConverter fun origin(v:AiModelOrigin)=v.name;@TypeConverter fun origin(v:String)=AiModelOrigin.valueOf(v)
 }
-object AiProviderIds{val LEGACY:String=UUID.nameUUIDFromBytes("qq-notify-evo:legacy-ai-provider:v1".toByteArray(StandardCharsets.UTF_8)).toString()}
+object AiProviderIds{
+ val LEGACY:String=UUID.nameUUIDFromBytes("qq-notify-evo:legacy-ai-provider:v1".toByteArray(StandardCharsets.UTF_8)).toString()
+ val OFFICIAL_FREE:String=UUID.nameUUIDFromBytes("rednote-notify-evo:official-free-relay:v1".toByteArray(StandardCharsets.UTF_8)).toString()
+}
 data class AiProviderConfig(val providers:List<AiProvider>,val defaultProviderId:String?,val defaultModelEntryId:String?=null){val defaultProvider get()=providers.firstOrNull{it.id==defaultProviderId&&it.enabled};fun selected(id:String?)=providers.firstOrNull{it.id==id&&it.enabled}?:defaultProvider}
-data class AiConfig(val endpoint:String="",val model:String="",val hasApiKey:Boolean=false,val providerId:String="",val providerName:String="",val apiMode:AiApiMode=AiApiMode.CHAT_COMPLETIONS,val modelEntryId:String=""){
- constructor(p:AiProvider):this(p.endpoint,p.modelId,p.hasApiKey,p.id,p.displayName,p.entity.apiMode,p.defaultModel?.id.orEmpty());val endpointHost get()=AiEndpointValidator.validate(endpoint).getOrNull()?.host;val configured get()=endpointHost!=null&&model.isNotBlank()&&hasApiKey
+data class AiConfig(val endpoint:String="",val model:String="",val hasApiKey:Boolean=false,val providerId:String="",val providerName:String="",val apiMode:AiApiMode=AiApiMode.CHAT_COMPLETIONS,val modelEntryId:String="",val requiresApiKey:Boolean=true){
+ constructor(p:AiProvider):this(p.endpoint,p.modelId,p.hasApiKey,p.id,p.displayName,p.entity.apiMode,p.defaultModel?.id.orEmpty(),p.requiresApiKey);val endpointHost get()=AiEndpointValidator.validate(endpoint).getOrNull()?.host;val configured get()=endpointHost!=null&&model.isNotBlank()&&(!requiresApiKey||hasApiKey)
 }
 object AiEndpointResolver{
  private val suffixes=listOf("/chat/completions","/responses")
