@@ -97,7 +97,6 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
 
     fun deleteProvider(id: String) = providerWrite("Provider 已删除") { AiProviderStore.delete(app, id, secrets) }
     fun setDefaultProvider(id: String) = providerWrite("默认 Provider 已更新") { AiProviderStore.setDefault(app, id, secrets) }
-    fun setProviderEnabled(id: String, enabled: Boolean) = providerWrite(if (enabled) "Provider 已启用" else "Provider 已停用") { AiProviderStore.setEnabled(app, id, enabled, secrets) }
     fun clearProviderKey(id: String) = providerWrite("API Key 已清除") {
         val provider = AiProviderStore.load(app, secrets).providers.firstOrNull { it.id == id } ?: error("Provider 不存在")
         AiProviderStore.save(app, provider.entity, null, clearKey = true, s = secrets).getOrThrow()

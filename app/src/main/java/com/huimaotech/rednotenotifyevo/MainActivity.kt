@@ -279,7 +279,7 @@ private fun AppContent(
                 lastNavigationWasPop = { lastNavigationWasPop },
                 lastNavigationWasTabSwitch = { lastNavigationWasTabSwitch },
             ) {
-                ProviderListScreen(aiState, ::navigateBack, { openDetail(AddProviderChooseRoute) }, { openDetail(ProviderEditorRoute(it)) }, AiInterfaceActions(aiViewModel::saveAiInterface, aiViewModel::setDefaultProvider, aiViewModel::setProviderEnabled))
+                ProviderListScreen(aiState, ::navigateBack, { openDetail(AddProviderChooseRoute) }, { openDetail(ProviderEditorRoute(it)) }, AiInterfaceActions(aiViewModel::saveAiInterface, aiViewModel::setDefaultProvider))
             }
             screenEntry<AddProviderChooseRoute>(
                 isTop = { current == it },
