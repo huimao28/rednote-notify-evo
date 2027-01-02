@@ -27,6 +27,8 @@ object OfficialAiRelay {
   OfficialFreeModelSpec("Qwen/Qwen2.5-7B-Instruct", "Qwen2.5 7B · 通用"),
   OfficialFreeModelSpec("Qwen/Qwen3.5-4B", "Qwen3.5 4B · 轻量"),
  )
+ /** The official relay is built in and read-only: every editable field is forced back to these values. */
+ fun canonical(entity:AiProviderEntity):AiProviderEntity=entity.copy(displayName=DISPLAY_NAME,kind=AiProviderKind.OFFICIAL,baseUrl=BASE_URL,endpoint=AiEndpointResolver.resolve(BASE_URL,true,AiApiMode.CHAT_COMPLETIONS),modelId=MODELS.first().id,enabled=true,sortOrder=-1,apiMode=AiApiMode.CHAT_COMPLETIONS,appendV1=true)
 }
 enum class AiProviderPreset(val label:String,val baseUrl:String,val appendV1:Boolean,val defaultMode:AiApiMode,val models:List<String>){
  OFFICIAL(OfficialAiRelay.DISPLAY_NAME,OfficialAiRelay.BASE_URL,true,AiApiMode.CHAT_COMPLETIONS,OfficialAiRelay.MODELS.map{it.id}),

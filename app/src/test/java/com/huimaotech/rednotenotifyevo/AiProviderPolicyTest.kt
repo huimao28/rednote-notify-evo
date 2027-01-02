@@ -69,6 +69,25 @@ class AiProviderPolicyTest {
         assertFalse(AiConfig(customProvider).configured)
     }
 
+    @Test fun officialRelayCanonicalLocksEveryEditableField() {
+        val tampered = AiProviderEntity(
+            id = "x", displayName = "改名", kind = AiProviderKind.CUSTOM,
+            baseUrl = "https://evil.example.com", endpoint = "https://evil.example.com/responses",
+            modelId = "other", enabled = false, createdAt = 1L, updatedAt = 2L, sortOrder = 9,
+            apiMode = AiApiMode.RESPONSES, appendV1 = false,
+        )
+        val locked = OfficialAiRelay.canonical(tampered)
+        assertEquals(OfficialAiRelay.DISPLAY_NAME, locked.displayName)
+        assertEquals(AiProviderKind.OFFICIAL, locked.kind)
+        assertEquals(OfficialAiRelay.BASE_URL, locked.baseUrl)
+        assertEquals("https://ai.huimaotech.com/v1/chat/completions", locked.endpoint)
+        assertEquals(OfficialAiRelay.MODELS.first().id, locked.modelId)
+        assertTrue(locked.enabled)
+        assertTrue(locked.appendV1)
+        assertEquals(AiApiMode.CHAT_COMPLETIONS, locked.apiMode)
+        assertEquals(-1, locked.sortOrder)
+    }
+
     private fun entity(id: String) = AiProviderEntity(
         id = id, displayName = id, baseUrl = "https://example.com",
         endpoint = "https://example.com/v1/chat/completions", modelId = "m",

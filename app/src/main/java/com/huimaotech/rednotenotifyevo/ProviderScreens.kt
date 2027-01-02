@@ -30,7 +30,7 @@ import androidx.compose.ui.text.style.TextOverflow
 object ProviderUiPolicy {
     fun preset(kind: AiProviderKind) = AiProviderPreset.entries.first { it.name == kind.name }
     fun keyStatusLabel(provider: AiProvider): String = when {
-        !provider.requiresApiKey -> if (provider.hasApiKey) "官方免费中转 · 已填令牌" else "官方免费中转 · 免 Key"
+        !provider.requiresApiKey -> "官方免费中转 · 免 Key"
         provider.hasApiKey -> "Key 已配置"
         else -> "Key 未配置"
     }
@@ -256,12 +256,12 @@ private fun uniqueProviderName(base: String, existing: List<AiProvider>): String
     }
 }
 
-@Composable private fun ApiModeChips(mode: AiApiMode, onChange: (AiApiMode) -> Unit) {
+@Composable private fun ApiModeChips(mode: AiApiMode, enabled: Boolean = true, onChange: (AiApiMode) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("API 模式", style = MaterialTheme.typography.titleSmall)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(mode == AiApiMode.CHAT_COMPLETIONS, { onChange(AiApiMode.CHAT_COMPLETIONS) }, { Text("Chat API") })
-            FilterChip(mode == AiApiMode.RESPONSES, { onChange(AiApiMode.RESPONSES) }, { Text("Responses API") })
+            FilterChip(mode == AiApiMode.CHAT_COMPLETIONS, { onChange(AiApiMode.CHAT_COMPLETIONS) }, { Text("Chat API") }, enabled = enabled)
+            FilterChip(mode == AiApiMode.RESPONSES, { onChange(AiApiMode.RESPONSES) }, { Text("Responses API") }, enabled = enabled)
         }
     }
 }
@@ -380,7 +380,9 @@ private fun uniqueProviderName(base: String, existing: List<AiProvider>): String
 /**
  * Editing a Provider uses the same preset form as adding one
  * (preset chips + Base URL + Key), plus 自动追加 /v1 and Chat/Responses.
- * The official relay has no preset chips and cannot be deleted.
+ * The official relay is read-only here: every field is locked, there is no
+ * save / clear-token action, only viewing plus Quick Test / model management.
+ * Setting it as default happens on the Provider list, not on this page.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable fun ProviderEditorScreen(state: AiUiState, id: String?, presetName: String?, actions: ProviderEditorActions, onBack: () -> Unit, onModels: (String) -> Unit, onTest: (String?) -> Unit) {
@@ -388,14 +390,14 @@ private fun uniqueProviderName(base: String, existing: List<AiProvider>): String
     val preset = runCatching { AiProviderPreset.valueOf(presetName ?: "CUSTOM") }.getOrDefault(AiProviderPreset.CUSTOM)
     val isOfficial = (current?.entity?.kind ?: AiProviderKind.valueOf(preset.name)) == AiProviderKind.OFFICIAL
     var kind by rememberSaveable(id, presetName) { mutableStateOf(current?.entity?.kind ?: AiProviderKind.valueOf(preset.name)) }
-    var name by rememberSaveable(id, presetName) { mutableStateOf(current?.displayName ?: preset.label) }
+    var name by rememberSaveable(id, presetName) { mutableStateOf(if (isOfficial) OfficialAiRelay.DISPLAY_NAME else current?.displayName ?: preset.label) }
     var base by rememberSaveable(id, presetName) {
-        mutableStateOf(current?.entity?.baseUrl ?: displayBaseUrl(null, preset))
+        mutableStateOf(if (isOfficial) OfficialAiRelay.BASE_URL else current?.entity?.baseUrl ?: displayBaseUrl(null, preset))
     }
     var appendV1 by rememberSaveable(id, presetName) {
-        mutableStateOf(current?.entity?.appendV1 ?: appendV1For(displayBaseUrl(null, preset)))
+        mutableStateOf(if (isOfficial) true else current?.entity?.appendV1 ?: appendV1For(displayBaseUrl(null, preset)))
     }
-    var mode by rememberSaveable(id, presetName) { mutableStateOf(current?.entity?.apiMode ?: preset.defaultMode) }
+    var mode by rememberSaveable(id, presetName) { mutableStateOf(if (isOfficial) AiApiMode.CHAT_COMPLETIONS else current?.entity?.apiMode ?: preset.defaultMode) }
     var key by remember(id, presetName) { mutableStateOf("") }
     var makeDefault by rememberSaveable(id) { mutableStateOf(current?.id == state.config.providerId) }
     var deleteConfirm by rememberSaveable { mutableStateOf(false) }
@@ -406,7 +408,7 @@ private fun uniqueProviderName(base: String, existing: List<AiProvider>): String
         confirmButton = { Button(onClick = { current?.let { actions.delete(it.id) }; deleteConfirm = false; onBack() }) { Text("删除") } },
         dismissButton = { TextButton(onClick = { deleteConfirm = false }) { Text("取消") } },
     )
-    Scaffold(containerColor = Color.Transparent, topBar = { TopAppBar(colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent, scrolledContainerColor = Color.Transparent), title = { Text(if (current == null) "配置 Provider" else "编辑 Provider") }, navigationIcon = { Back(onBack) }) }) { p ->
+    Scaffold(containerColor = Color.Transparent, topBar = { TopAppBar(colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent, scrolledContainerColor = Color.Transparent), title = { Text(when { isOfficial -> "官方 Provider"; current == null -> "配置 Provider"; else -> "编辑 Provider" }) }, navigationIcon = { Back(onBack) }) }) { p ->
         LazyColumn(
             Modifier.fillMaxSize().padding(p),
             contentPadding = PaddingValues(16.dp),
@@ -414,7 +416,7 @@ private fun uniqueProviderName(base: String, existing: List<AiProvider>): String
         ) {
             item {
                 Text(
-                    if (isOfficial) "官方免费中转已内置，固定在 Provider 列表第一位，无法删除；免填 Key 即可直接使用。"
+                    if (isOfficial) "官方免费中转已内置，固定在 Provider 列表第一位，无法删除或修改；免填 Key 即可直接使用。设为默认在 Provider 列表右侧操作。"
                     else "自备 OpenAI 兼容 Key（密钥仅存本机加密存储）。",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -433,31 +435,31 @@ private fun uniqueProviderName(base: String, existing: List<AiProvider>): String
             }
             item {
                 FieldLabel("名称")
-                OutlinedTextField(name, { name = it }, singleLine = true, enabled = !isOfficial, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(if (isOfficial) OfficialAiRelay.DISPLAY_NAME else name, { name = it }, singleLine = true, enabled = !isOfficial, modifier = Modifier.fillMaxWidth())
             }
             item {
                 FieldLabel(if (isOfficial) "中转 Base URL" else "API Base URL")
-                OutlinedTextField(base, { base = it }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(if (isOfficial) OfficialAiRelay.BASE_URL else base, { base = it }, singleLine = true, enabled = !isOfficial, modifier = Modifier.fillMaxWidth())
             }
-            item { SwitchRow("自动追加 /v1", appendV1) { appendV1 = it } }
-            item { ApiModeChips(mode) { mode = it } }
+            item { SwitchRow("自动追加 /v1", isOfficial || appendV1, enabled = !isOfficial) { appendV1 = it } }
+            item { ApiModeChips(if (isOfficial) AiApiMode.CHAT_COMPLETIONS else mode, enabled = !isOfficial) { mode = it } }
             item {
                 FieldLabel(
                     when {
-                        isOfficial -> "中转令牌（留空即可）"
+                        isOfficial -> "中转令牌（无需填写）"
                         current?.hasApiKey == true -> "API Key（已配置，留空保留）"
                         else -> "API Key（仅加密存于本机）"
                     }
                 )
                 OutlinedTextField(
                     key, { key = it },
-                    placeholder = { Text(if (current?.hasApiKey == true) "已配置，留空保留" else "sk-…") },
+                    placeholder = { Text(when { isOfficial -> "免填，无需令牌"; current?.hasApiKey == true -> "已配置，留空保留"; else -> "sk-…" }) },
                     visualTransformation = PasswordVisualTransformation(),
-                    singleLine = true, modifier = Modifier.fillMaxWidth(),
+                    singleLine = true, enabled = !isOfficial, modifier = Modifier.fillMaxWidth(),
                 )
             }
-            item { SwitchRow("设为默认 Provider", makeDefault) { makeDefault = it } }
-            item {
+            item { SwitchRow("设为默认 Provider", if (isOfficial) current?.id == state.config.providerId else makeDefault, enabled = !isOfficial) { makeDefault = it } }
+            if (!isOfficial) item {
                 Button(
                     onClick = {
                         val now = System.currentTimeMillis()
@@ -488,7 +490,7 @@ private fun uniqueProviderName(base: String, existing: List<AiProvider>): String
                         OutlinedButton(onClick = { onModels(current.id) }, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("管理模型") }
                     }
                 }
-                if (current.hasApiKey) item {
+                if (current.hasApiKey && !isOfficial) item {
                     TextButton(onClick = { actions.clearKey(current.id) }, Modifier.fillMaxWidth()) { Text("清除 API Key") }
                 }
                 if (!isOfficial) item {
@@ -532,7 +534,7 @@ data class ProviderEditorActions(val save:(AiProviderEntity,CharArray,Boolean)->
 }
 
 @Composable private fun Back(onBack:()->Unit)=IconButton(onClick=onBack,modifier=Modifier.sizeIn(minWidth=48.dp,minHeight=48.dp)){Icon(Icons.AutoMirrored.Filled.ArrowBack,"返回")}
-@Composable private fun SwitchRow(text:String,checked:Boolean,onChange:(Boolean)->Unit)=ListItem(headlineContent={Text(text)},trailingContent={Switch(checked,onChange)},colors=ListItemDefaults.colors(containerColor=androidx.compose.ui.graphics.Color.Transparent),modifier=Modifier.clickable{onChange(!checked)})
+@Composable private fun SwitchRow(text:String,checked:Boolean,enabled:Boolean=true,onChange:(Boolean)->Unit)=ListItem(headlineContent={Text(text)},trailingContent={Switch(checked,onChange,enabled=enabled)},colors=ListItemDefaults.colors(containerColor=androidx.compose.ui.graphics.Color.Transparent),modifier=Modifier.clickable(enabled=enabled){onChange(!checked)})
 
 @Preview(name="Phone",widthDp=412,heightDp=892,showBackground=true) @Preview(name="Tablet",widthDp=840,heightDp=900,showBackground=true) @Composable private fun ProviderPreview(){RedNoteNotifyEvoTheme(dynamicColor=false){ProviderListScreen(AiUiState(), {}, {}, {}, {})}}
 @Preview(name="Dark",widthDp=412,heightDp=892,showBackground=true,uiMode=0x20) @Composable private fun ProviderDarkPreview(){RedNoteNotifyEvoTheme(dynamicColor=false){AddProviderScreen(AiUiState(), {}, AiInterfaceActions(save = { _, _ -> }))}}
