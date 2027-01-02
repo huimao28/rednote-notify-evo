@@ -165,14 +165,14 @@ private fun uniqueProviderName(base: String, existing: List<AiProvider>): String
         ) {
             item {
                 Text(
-                    "点左侧进入 Provider 设置，点右侧设为默认 Provider；模型在 AI 助手主界面选择。",
+                    "点左侧设置，点右侧设默认；模型在主界面选择。",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             item {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("Provider 管理（选择默认 Provider）", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    Text("Provider 列表", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.weight(1f))
                     TextButton(onClick = onAdd) {
                         Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
@@ -229,7 +229,7 @@ private fun uniqueProviderName(base: String, existing: List<AiProvider>): String
             }
             item {
                 Text(
-                    "提问时仅附带你所选会话的消息记录预览，确认后才联网发送；绝不附带任何密码与凭证。",
+                    "仅发送所选会话预览，不附带密码与凭证。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -417,7 +417,7 @@ private fun uniqueProviderName(base: String, existing: List<AiProvider>): String
                     Text(it, color = if (state.providerOperationError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
                 }
                 Text(
-                    "提问时仅附带你所选会话的消息记录预览，确认后才联网发送；绝不附带任何密码与凭证。",
+                    "仅发送所选会话预览，不附带密码与凭证。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
