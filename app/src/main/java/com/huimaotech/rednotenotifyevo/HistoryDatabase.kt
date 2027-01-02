@@ -65,6 +65,9 @@ interface HistoryDao {
         offset: Int,
     ): List<CapturedMessageEntity>
 
+    @Query("SELECT * FROM captured_messages WHERE timestamp >= :from AND (:untilExclusive IS NULL OR timestamp < :untilExclusive) ORDER BY timestamp DESC, id DESC LIMIT :limit OFFSET :offset")
+    suspend fun messagesInRangeDesc(from: Long, untilExclusive: Long?, limit: Int, offset: Int): List<CapturedMessageEntity>
+
     @Query("SELECT COUNT(*) FROM captured_messages")
     suspend fun count(): Int
 

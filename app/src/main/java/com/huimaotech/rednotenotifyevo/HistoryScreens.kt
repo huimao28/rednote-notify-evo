@@ -83,7 +83,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -595,14 +599,13 @@ fun HistoryScreen(
     onLoadMore: () -> Unit,
     onClear: () -> Unit,
     onRange: (HistoryRange) -> Unit = {},
+    onSearchQuery: (String) -> Unit = {},
     onCustomDateRange: (LocalDate, LocalDate) -> Unit = { _, _ -> },
 ) {
     var confirmClear by rememberSaveable { mutableStateOf(false) }
-    var searchQuery by rememberSaveable { mutableStateOf("") }
     var showDatePicker by rememberSaveable { mutableStateOf(false) }
-    val filteredConversations = remember(state.conversations, searchQuery) {
-        AiConversationFilterPolicy.filter(state.conversations, searchQuery)
-    }
+    val searchQuery = state.searchQuery
+    val searching = searchQuery.isNotBlank()
     val pageBg = settingsPageBackground()
     val cardBg = settingsCardContainer()
 
@@ -655,13 +658,13 @@ fun HistoryScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         OutlinedTextField(
                             value = searchQuery,
-                            onValueChange = { searchQuery = it },
+                            onValueChange = onSearchQuery,
                             modifier = Modifier.fillMaxWidth(),
-                            placeholder = { Text("搜索会话名称") },
+                            placeholder = { Text("搜索会话、发送者或消息内容") },
                             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                             trailingIcon = {
                                 if (searchQuery.isNotEmpty()) {
-                                    IconButton(onClick = { searchQuery = "" }) {
+                                    IconButton(onClick = { onSearchQuery("") }) {
                                         Icon(Icons.Default.Close, contentDescription = "清除搜索")
                                     }
                                 }
@@ -711,6 +714,20 @@ fun HistoryScreen(
             state.error?.let { error -> item(key = "error", contentType = "error") { CryptoErrorCard(error, onClear) } }
             if (!state.settings.enabled) {
                 item(key = "off", contentType = "empty") { EmptyCard("本地记录未开启", "前往设置或首页开启后，才会从新的进化通知开始记录。已有通知不会补录。") }
+            } else if (searching) {
+                item(key = "search-summary", contentType = "summary") {
+                    Text(
+                        text = when {
+                            state.searching -> "正在搜索…"
+                            state.searchResults.isEmpty() -> "未找到包含「${searchQuery.trim()}」的消息"
+                            else -> "找到 ${state.searchResults.size} 条消息" +
+                                if (state.searchTruncated) "（仅搜索最近 ${state.searchScanned} 条）" else ""
+                        },
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                    )
+                }
             } else if (state.conversations.isEmpty() && !state.loading && state.error == null) {
                 item(key = "empty", contentType = "empty") {
                     EmptyCard(
@@ -718,12 +735,13 @@ fun HistoryScreen(
                         body = if (state.range == HistoryRange.ALL) "还没有捕获到会话。" else "所选时间范围（${state.rangeLabel}）内暂无已捕获会话。",
                     )
                 }
-            } else if (filteredConversations.isEmpty() && searchQuery.isNotBlank() && state.error == null) {
-                item(key = "empty-search", contentType = "empty") {
-                    EmptyCard("未找到匹配会话", "当前范围内没有包含「${searchQuery.trim()}」的会话。")
+            }
+            if (searching) {
+                items(state.searchResults, key = { "search-${it.id}" }, contentType = { "search-result" }) { message ->
+                    SearchResultCard(message, searchQuery, cardBg) { onOpen(message.conversationStableId) }
                 }
             }
-            items(filteredConversations, key = { it.stableId }, contentType = { "conversation" }) { conversation ->
+            items(if (searching) emptyList() else state.conversations, key = { it.stableId }, contentType = { "conversation" }) { conversation ->
                 val formatter = remember { DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT) }
                 Surface(
                     onClick = { onOpen(conversation.stableId) },
@@ -770,7 +788,7 @@ fun HistoryScreen(
                     }
                 }
             }
-            if (state.hasMoreConversations) {
+            if (!searching && state.hasMoreConversations) {
                 item(key = "more", contentType = "action") {
                     FilledTonalButton(
                         onClick = onLoadMore,
@@ -780,6 +798,87 @@ fun HistoryScreen(
                     ) { Text("加载更多会话") }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun SearchResultCard(message: StoredHistoryMessage, query: String, cardBg: Color, onClick: () -> Unit) {
+    val formatter = remember { DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT) }
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(22.dp),
+        color = cardBg,
+        modifier = Modifier.fillMaxWidth().semantics { role = Role.Button },
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = highlightQuery(message.title, query),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(end = 12.dp),
+                )
+                Text(
+                    text = formatter.format(Date(message.timestamp)),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (message.sender.isNotBlank() && message.sender != message.title) {
+                Text(
+                    text = highlightQuery(message.sender, query),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Text(
+                text = highlightQuery(message.text, query),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun highlightQuery(text: String, query: String): AnnotatedString {
+    val tokens = HistorySearchPolicy.tokens(query)
+    val highlight = SpanStyle(color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+    return remember(text, query, highlight) {
+        if (tokens.isEmpty()) return@remember AnnotatedString(text)
+        val lower = text.lowercase()
+        val ranges = mutableListOf<IntRange>()
+        tokens.forEach { token ->
+            var index = lower.indexOf(token.lowercase())
+            while (index >= 0) {
+                ranges += index until index + token.length
+                index = lower.indexOf(token.lowercase(), index + token.length)
+            }
+        }
+        if (ranges.isEmpty()) return@remember AnnotatedString(text)
+        buildAnnotatedString {
+            var cursor = 0
+            ranges.sortedBy { it.first }.forEach { range ->
+                if (range.first < cursor) return@forEach
+                append(text.substring(cursor, range.first))
+                withStyle(highlight) { append(text.substring(range.first, range.last + 1)) }
+                cursor = range.last + 1
+            }
+            append(text.substring(cursor))
         }
     }
 }

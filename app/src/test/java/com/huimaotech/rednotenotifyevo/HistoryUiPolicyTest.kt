@@ -4,6 +4,7 @@ import java.time.ZoneId
 import java.time.ZonedDateTime
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class HistoryUiPolicyTest {
@@ -59,5 +60,12 @@ class HistoryUiPolicyTest {
             customWindow.endExclusiveMillis,
         )
         assertEquals("12/18 - 12/20", HistoryRangePolicy.label(HistoryRange.CUSTOM, custom, now, zone))
+    }
+
+    @Test fun `search matches title sender and text with all keywords`() {
+        assertTrue(HistorySearchPolicy.matches("家人 晚饭", "家人群", "妈妈", "今晚回家吃晚饭"))
+        assertTrue(HistorySearchPolicy.matches("HELLO", "群", "张三", "say hello"))
+        assertFalse(HistorySearchPolicy.matches("家人 早餐", "家人群", "妈妈", "今晚回家吃晚饭"))
+        assertFalse(HistorySearchPolicy.matches("  ", "家人群", "妈妈", "晚饭"))
     }
 }

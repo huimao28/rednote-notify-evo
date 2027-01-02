@@ -33,6 +33,12 @@ data class ConversationHistorySummary(
 
 data class HistoryStats(val count: Int, val encryptedBytes: Long)
 
+data class HistorySearchResult(
+    val messages: List<StoredHistoryMessage>,
+    val scanned: Int,
+    val truncated: Boolean,
+)
+
 class HistoryReadException(cause: Throwable) : Exception(cause)
 
 data class StoredHistoryMessage(
@@ -162,6 +168,45 @@ class HistoryRepository(
         entities.map { entity ->
             try { decrypt(entity) } catch (error: Throwable) { throw HistoryReadException(error) }
         }
+    }
+
+    /**
+     * Full-text search over the encrypted store: fields are ciphertext, so rows are
+     * decrypted locally in batches (newest first) and matched in memory. Nothing
+     * leaves the device and no plaintext index is persisted.
+     */
+    suspend fun searchMessages(
+        query: String,
+        from: Long,
+        untilExclusive: Long?,
+        limit: Int = HistorySearchPolicy.RESULT_LIMIT,
+        maxScan: Int = HistorySearchPolicy.MAX_SCAN,
+    ): HistorySearchResult = withContext(ioDispatcher) {
+        if (HistorySearchPolicy.tokens(query).isEmpty()) {
+            return@withContext HistorySearchResult(emptyList(), 0, false)
+        }
+        val results = mutableListOf<StoredHistoryMessage>()
+        var scanned = 0
+        var offset = 0
+        var truncated = false
+        while (results.size < limit) {
+            val batchSize = minOf(HistorySearchPolicy.BATCH_SIZE, maxScan - scanned)
+            if (batchSize <= 0) { truncated = true; break }
+            val batch = dao.messagesInRangeDesc(from, untilExclusive, batchSize, offset)
+            if (batch.isEmpty()) break
+            offset += batch.size
+            scanned += batch.size
+            for (entity in batch) {
+                val message = runCatching { decrypt(entity) }.getOrNull() ?: continue
+                if (HistorySearchPolicy.matches(query, message.title, message.sender, message.text)) {
+                    results += message
+                    if (results.size >= limit) break
+                }
+            }
+            if (batch.size < batchSize) break
+            if (scanned >= maxScan && results.size < limit) truncated = true
+        }
+        HistorySearchResult(results, scanned, truncated)
     }
 
     suspend fun trimBefore(cutoff: Long): Int = withContext(ioDispatcher) { dao.deleteOlderThan(cutoff) }

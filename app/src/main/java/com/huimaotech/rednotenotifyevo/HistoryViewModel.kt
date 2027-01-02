@@ -6,6 +6,8 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -14,6 +16,7 @@ class HistoryViewModel(application: Application) : AndroidViewModel(application)
     private val app = application.applicationContext
     private val repository = AndroidHistoryRepository.get(app)
     private val mutableState = MutableStateFlow(HistoryUiState())
+    private var searchJob: Job? = null
     val state = mutableState.asStateFlow()
 
     init {
@@ -27,12 +30,56 @@ class HistoryViewModel(application: Application) : AndroidViewModel(application)
         if (mutableState.value.range == range && range != HistoryRange.CUSTOM) return
         mutableState.update { it.copy(range = range) }
         refresh()
+        rerunSearch()
+    }
+
+    fun setSearchQuery(query: String) {
+        mutableState.update { it.copy(searchQuery = query) }
+        searchJob?.cancel()
+        if (query.isBlank()) {
+            mutableState.update { it.copy(searchResults = emptyList(), searching = false, searchScanned = 0, searchTruncated = false) }
+            return
+        }
+        searchJob = viewModelScope.launch {
+            delay(300)
+            runSearch(query)
+        }
+    }
+
+    private fun rerunSearch() {
+        val query = mutableState.value.searchQuery
+        if (query.isBlank()) return
+        searchJob?.cancel()
+        searchJob = viewModelScope.launch { runSearch(query) }
+    }
+
+    private suspend fun runSearch(query: String) {
+        if (!mutableState.value.settings.enabled) return
+        mutableState.update { it.copy(searching = true, error = null) }
+        val window = timeWindow(mutableState.value)
+        runCatching { repository.searchMessages(query, window.startMillis, window.endExclusiveMillis) }
+            .onSuccess { result ->
+                if (mutableState.value.searchQuery != query) return@onSuccess
+                mutableState.update {
+                    it.copy(
+                        searchResults = result.messages,
+                        searchScanned = result.scanned,
+                        searchTruncated = result.truncated,
+                        searching = false,
+                    )
+                }
+            }
+            .onFailure { error ->
+                mutableState.update { it.copy(searching = false) }
+                showError(error)
+            }
     }
 
     fun setCustomDateRange(startDate: LocalDate, endDate: LocalDate) {
         val normalized = AiCustomDateRange(startDate, endDate).normalized()
         mutableState.update { it.copy(range = HistoryRange.CUSTOM, customDateRange = normalized) }
         refresh()
+        rerunSearch()
     }
 
     fun refresh() = viewModelScope.launch {

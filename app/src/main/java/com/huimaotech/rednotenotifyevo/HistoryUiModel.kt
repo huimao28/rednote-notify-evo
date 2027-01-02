@@ -74,6 +74,23 @@ object MaxRowsSelection {
     }
 }
 
+object HistorySearchPolicy {
+    const val RESULT_LIMIT = 100
+    const val MAX_SCAN = 10_000
+    const val BATCH_SIZE = 500
+
+    fun tokens(query: String): List<String> =
+        query.trim().split(Regex("\\s+")).filter(String::isNotBlank).distinctBy { it.lowercase() }
+
+    /** Every keyword must appear in the title, sender, or text (case-insensitive). */
+    fun matches(query: String, title: String, sender: String, text: String): Boolean {
+        val tokens = tokens(query)
+        if (tokens.isEmpty()) return false
+        val haystack = "$title\n$sender\n$text".lowercase()
+        return tokens.all { it.lowercase() in haystack }
+    }
+}
+
 data class HistoryUiState(
     val settings: HistorySettingsSnapshot = HistorySettingsSnapshot(),
     val stats: HistoryStats = HistoryStats(0, 0),
@@ -85,6 +102,11 @@ data class HistoryUiState(
     val detailStableId: String? = null,
     val detailMessages: List<StoredHistoryMessage> = emptyList(),
     val hasMoreMessages: Boolean = false,
+    val searchQuery: String = "",
+    val searchResults: List<StoredHistoryMessage> = emptyList(),
+    val searching: Boolean = false,
+    val searchScanned: Int = 0,
+    val searchTruncated: Boolean = false,
     val loading: Boolean = true,
     val error: HistoryUiError? = null,
 ) {
