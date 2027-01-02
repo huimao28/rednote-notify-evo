@@ -180,6 +180,12 @@ private class FakeHistoryDao : HistoryDao {
         .drop(offset)
         .take(limit)
 
+    override suspend fun messagesInRangeDesc(from: Long, untilExclusive: Long?, limit: Int, offset: Int) = rows
+        .filter { it.timestamp >= from && (untilExclusive == null || it.timestamp < untilExclusive) }
+        .sortedWith(compareByDescending<CapturedMessageEntity> { it.timestamp }.thenByDescending { it.id })
+        .drop(offset)
+        .take(limit)
+
     override suspend fun count(): Int = rows.size
 
     override suspend fun conversationSummaries(from: Long, limit: Int, offset: Int): List<ConversationSummaryEntity> =
