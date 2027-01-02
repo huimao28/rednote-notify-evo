@@ -793,10 +793,10 @@ fun HistoryDetailScreen(state: HistoryUiState, onBack: () -> Unit, onLoadMore: (
         ?: "会话记录"
     if (confirmDelete) ConfirmDialog("删除此会话？", "该会话的全部本地记录会被永久删除。", "删除", { confirmDelete = false; onDelete(id) }, { confirmDelete = false })
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent, scrolledContainerColor = Color.Transparent),
                 title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {

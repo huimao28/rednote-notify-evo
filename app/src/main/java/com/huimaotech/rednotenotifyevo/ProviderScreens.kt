@@ -13,6 +13,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -157,7 +158,7 @@ private fun uniqueProviderName(base: String, existing: List<AiProvider>): String
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable fun ProviderListScreen(state: AiUiState, onBack: () -> Unit, onAdd: () -> Unit, onEdit: (String) -> Unit, onSetDefaultProvider: (String) -> Unit) {
-    Scaffold(topBar = { TopAppBar(title = { Text("AI 接口配置") }, navigationIcon = { Back(onBack) }) }) { p ->
+    Scaffold(containerColor = Color.Transparent, topBar = { TopAppBar(colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent, scrolledContainerColor = Color.Transparent), title = { Text("AI 接口配置") }, navigationIcon = { Back(onBack) }) }) { p ->
         LazyColumn(
             Modifier.fillMaxSize().padding(p),
             contentPadding = PaddingValues(16.dp),
@@ -275,7 +276,7 @@ private fun uniqueProviderName(base: String, existing: List<AiProvider>): String
         awaitingSave = true
     }
 
-    Scaffold(topBar = { TopAppBar(title = { Text("新增 Provider") }, navigationIcon = { Back(onBack) }) }) { p ->
+    Scaffold(containerColor = Color.Transparent, topBar = { TopAppBar(colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent, scrolledContainerColor = Color.Transparent), title = { Text("新增 Provider") }, navigationIcon = { Back(onBack) }) }) { p ->
         LazyColumn(
             Modifier.fillMaxSize().padding(p),
             contentPadding = PaddingValues(16.dp),
@@ -434,7 +435,7 @@ private fun uniqueProviderName(base: String, existing: List<AiProvider>): String
     var appendV1 by rememberSaveable(id,presetName){mutableStateOf(current?.entity?.appendV1?:preset.appendV1)};var mode by rememberSaveable(id,presetName){mutableStateOf(current?.entity?.apiMode?:preset.defaultMode)}
     var key by remember(id,presetName){mutableStateOf("")};var makeDefault by rememberSaveable(id){mutableStateOf(current?.id==state.config.providerId)};var deleteConfirm by rememberSaveable{mutableStateOf(false)}
     if(deleteConfirm) AlertDialog(onDismissRequest={deleteConfirm=false},title={Text("删除 Provider？")},text={Text("配置、模型和对应密钥将删除；默认项会安全回退。")},confirmButton={Button(onClick={current?.let{actions.delete(it.id)};deleteConfirm=false;onBack()}){Text("删除")}},dismissButton={TextButton(onClick={deleteConfirm=false}){Text("取消")}})
-    Scaffold(topBar={TopAppBar(title={Text(if(current==null)"配置 Provider" else "编辑 Provider")},navigationIcon={Back(onBack)})}){p-> LazyColumn(Modifier.fillMaxSize().padding(p),contentPadding=PaddingValues(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+    Scaffold(containerColor=Color.Transparent,topBar={TopAppBar(colors=TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent, scrolledContainerColor = Color.Transparent),title={Text(if(current==null)"配置 Provider" else "编辑 Provider")},navigationIcon={Back(onBack)})}){p-> LazyColumn(Modifier.fillMaxSize().padding(p),contentPadding=PaddingValues(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
         item{OutlinedTextField(name,{name=it},label={Text("名称")},singleLine=true,modifier=Modifier.fillMaxWidth())};item{OutlinedTextField(base,{base=it},label={Text("Base URL")},singleLine=true,modifier=Modifier.fillMaxWidth())}
         item{SwitchRow("自动追加 /v1",appendV1){appendV1=it}}
         item{Text("API 模式",style=MaterialTheme.typography.titleMedium)}
@@ -452,7 +453,7 @@ data class ProviderEditorActions(val save:(AiProviderEntity,CharArray,Boolean)->
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable fun ProviderModelsScreen(state:AiUiState,providerId:String,onBack:()->Unit,onAdd:(String,String?)->Unit,onDelete:(String)->Unit,onRefresh:(String)->Unit){
  val provider=state.providers.firstOrNull{it.id==providerId};var model by rememberSaveable{mutableStateOf("")};var alias by rememberSaveable{mutableStateOf("")}
- Scaffold(topBar={TopAppBar(title={Text("${provider?.displayName?:"Provider"} · 模型")},navigationIcon={Back(onBack)})}){p->LazyColumn(Modifier.fillMaxSize().padding(p),contentPadding=PaddingValues(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+ Scaffold(containerColor=Color.Transparent,topBar={TopAppBar(colors=TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent, scrolledContainerColor = Color.Transparent),title={Text("${provider?.displayName?:"Provider"} · 模型")},navigationIcon={Back(onBack)})}){p->LazyColumn(Modifier.fillMaxSize().padding(p),contentPadding=PaddingValues(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
   item{OutlinedButton(onClick={onRefresh(providerId)},enabled=!state.providerOperationRunning,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text(if(state.providerOperationRunning)"获取中…" else "重新获取可用模型")};Text("添加 Provider 时已自动获取；这里仅作失败重试，手动模型会保留。模型在 AI 助手主界面选择。",style=MaterialTheme.typography.bodySmall)}
   provider?.let{pr->items(pr.models,key={it.id}){m->Card{ListItem(headlineContent={Text(m.alias?:m.modelId)},supportingContent={Text("${m.modelId} · ${m.origin}")},trailingContent={TextButton(onClick={onDelete(m.id)}){Text("删除")}})}}}
   item{OutlinedTextField(model,{model=it},label={Text("模型 ID")},modifier=Modifier.fillMaxWidth());OutlinedTextField(alias,{alias=it},label={Text("别名（可选）")},modifier=Modifier.fillMaxWidth());Button(onClick={onAdd(model,alias.ifBlank{null});model="";alias=""},enabled=model.isNotBlank(),modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("手动添加")};state.providerOperationMessage?.let{Text(it)}}
@@ -463,7 +464,7 @@ data class ProviderEditorActions(val save:(AiProviderEntity,CharArray,Boolean)->
 @Composable fun ProviderQuickTestScreen(state:AiUiState,providerId:String?,modelEntryId:String?,onBack:()->Unit,onRun:(String?,String?,AiProviderEntity?,CharArray)->Unit,onCancel:()->Unit){
  val saved=state.providers.firstOrNull{it.id==providerId};var base by rememberSaveable{mutableStateOf("")};var model by rememberSaveable{mutableStateOf("")};var key by remember{mutableStateOf("")};var mode by rememberSaveable{mutableStateOf(AiApiMode.CHAT_COMPLETIONS)};var confirm by rememberSaveable{mutableStateOf(false)}
  if(confirm)AlertDialog(onDismissRequest={confirm=false},title={Text("开始 Quick Test？")},text={Text("将发送固定 ping，不含聊天内容；草稿配置和临时 Key 不会落盘。")},confirmButton={Button(onClick={confirm=false;val n=System.currentTimeMillis();val draft=if(saved==null)AiProviderEntity(displayName="临时草稿",baseUrl=base,modelId=model,createdAt=n,updatedAt=n,sortOrder=0,apiMode=mode)else null;onRun(providerId,modelEntryId,draft,key.toCharArray());key=""}){Text("确认联网")}},dismissButton={TextButton(onClick={confirm=false}){Text("取消")}})
- Scaffold(topBar={TopAppBar(title={Text("Provider Quick Test")},navigationIcon={Back(onBack)})}){p->Column(Modifier.fillMaxSize().padding(p).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+ Scaffold(containerColor=Color.Transparent,topBar={TopAppBar(colors=TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent, scrolledContainerColor = Color.Transparent),title={Text("Provider Quick Test")},navigationIcon={Back(onBack)})}){p->Column(Modifier.fillMaxSize().padding(p).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
   Text(saved?.let{"${it.displayName} · ${it.endpointHost} · ${it.models.firstOrNull{x->x.id==modelEntryId}?.modelId?:it.modelId}"}?:"测试未保存草稿",style=MaterialTheme.typography.titleMedium)
   if(saved==null){OutlinedTextField(value=base,onValueChange={base=it},label={Text("Base URL")},modifier=Modifier.fillMaxWidth());OutlinedTextField(value=model,onValueChange={model=it},label={Text("模型 ID")},modifier=Modifier.fillMaxWidth());OutlinedTextField(value=key,onValueChange={key=it},label={Text("临时 API Key")},visualTransformation=PasswordVisualTransformation(),modifier=Modifier.fillMaxWidth());Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){FilterChip(mode==AiApiMode.CHAT_COMPLETIONS,{mode=AiApiMode.CHAT_COMPLETIONS},{Text("Chat")});FilterChip(mode==AiApiMode.RESPONSES,{mode=AiApiMode.RESPONSES},{Text("Responses")})}}
   if(state.testStatus=="测试中…"){CircularProgressIndicator();OutlinedButton(onClick=onCancel){Text("取消")}}else Button(onClick={confirm=true},enabled=saved!=null||(base.isNotBlank()&&model.isNotBlank()&&key.isNotBlank()),modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("运行固定 ping")}

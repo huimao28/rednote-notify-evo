@@ -261,13 +261,11 @@ fun AiSummaryScreen(
     // Use WindowInsets.statusBars (NOT safeDrawing) so IME padding is applied strictly ONCE below,
     // preventing double-IME squashing when the soft keyboard opens.
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets.statusBars,
         topBar = {
             TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                ),
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent, scrolledContainerColor = Color.Transparent),
                 title = {
                     Text(
                         text = "AI 助手",
